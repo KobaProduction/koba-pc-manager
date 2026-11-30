@@ -2,6 +2,7 @@
 
 #include "application/display/refresh_selection.hpp"
 #include "application/presets/model.hpp"
+#include "application/remote_control/connection_settings.hpp"
 #include "application/shortcuts/binding_action.hpp"
 
 #include <algorithm>
@@ -39,6 +40,9 @@ struct UiPreferences {
     std::vector<std::string> tray_sections{"performance",  "refresh",    "battery",
                                            "batteryPower", "microphone", "connection"};
     std::vector<presets::Preset> tray_presets{};
+    remote_control::HomeAssistantSettings home_assistant{};
+    remote_control::ConnectionSettings mcp{.port = remote_control::mcp_port};
+    std::string home_assistant_url{};
 };
 inline bool valid_tray_sections(const std::vector<std::string> &sections) {
     if (sections.size() > tray_section_ids.size())
@@ -66,6 +70,8 @@ inline bool valid_preferences(const UiPreferences &value) {
            (value.refresh_cycle_rates.empty() ||
             display::valid_refresh_selection(value.refresh_cycle_rates)) &&
            shortcuts::valid_binding_action(static_cast<int>(value.fn_s_action)) &&
-           shortcuts::valid_binding_action(static_cast<int>(value.vendor_key_action));
+           shortcuts::valid_binding_action(static_cast<int>(value.vendor_key_action)) &&
+           value.home_assistant_url.size() <= 2048 &&
+           remote_control::valid_connections(value.home_assistant, value.mcp);
 }
 } // namespace manager::application

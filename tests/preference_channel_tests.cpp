@@ -242,7 +242,7 @@ int observe(QApplication &app, const QString &endpoint) {
     return app.exec();
 }
 
-bool reject_unknown(PreferenceClient &client, const UiPreferenceStore &store) {
+bool rejects_update(PreferenceClient &client, std::string_view key, std::string_view value) {
     bool rejected = false;
     QEventLoop loop;
     QTimer deadline;
@@ -252,15 +252,20 @@ bool reject_unknown(PreferenceClient &client, const UiPreferenceStore &store) {
         rejected = true;
         loop.quit();
     });
-    if (!client.update("unknown-key", "invalid")) {
+    if (!client.update(key, value)) {
         client.observe_error({});
         return false;
     }
     deadline.start(3000);
     loop.exec();
     client.observe_error({});
+    return rejected;
+}
+bool reject_unknown(PreferenceClient &client, const UiPreferenceStore &store) {
+    if (!rejects_update(client, "unknown-key", "invalid"))
+        return false;
     const auto state = store.read();
-    return rejected && state && state->theme == "dark";
+    return state && state->theme == "dark";
 }
 bool translated_fanout(PreferenceClient &first, PreferenceClient &second, ObserverProcess &observer) {
     if (!first.update("language", "ru") || !await(second, [&] { return language_is(second, "ru"); }) ||
@@ -297,11 +302,77 @@ class AuthorityCase {
     PreferenceClient second_;
     ObserverProcess observer_;
 };
+QJsonObject connection(int port, QChar digest_char) {
+    return {{"enabled", true},
+            {"control", true},
+            {"allow_lock", true},
+            {"allow_shutdown", false},
+            {"port", port},
+            {"certificate", "test-certificate.pem"},
+            {"private_key", "test-key.pem"},
+            {"token_digest", QString(64, digest_char)}};
+}
+std::string encoded(const QJsonObject &object) {
+    return QJsonDocument(object).toJson(QJsonDocument::Compact).toStdString();
+}
+bool saved_scopes(const UiPreferenceStore &store) {
+    const auto state = store.read();
+    return state && state->home_assistant.enabled && state->home_assistant.read && state->mcp.enabled &&
+           !state->mcp.read && state->mcp.port == 9172 && state->mcp.allow_lock &&
+           !state->mcp.allow_shutdown && state->home_assistant.token_digest != state->mcp.token_digest;
+}
+bool reject_remote_conflicts(PreferenceClient &client, const UiPreferenceStore &store, QJsonObject proposed) {
+    auto home_assistant = connection(9171, 'a');
+    home_assistant.insert("read", false);
+    if (!rejects_update(client, "homeAssistant", encoded(home_assistant)))
+        return false;
+    proposed.insert("port", 9171);
+    if (!rejects_update(client, "mcp", encoded(proposed)))
+        return false;
+    proposed.insert("port", 9172);
+    proposed.insert("token", "test-raw-token");
+    return rejects_update(client, "mcp", encoded(proposed)) && saved_scopes(store) &&
+           !store.snapshot().contains("test-raw-token");
+}
+bool remembers_home_assistant_server(PreferenceClient &client) {
+    constexpr auto server = "http://homeassistant.local:8123";
+    return client.update("homeAssistantUrl", server) && await(client, [&] {
+               const auto saved = client.read();
+               return saved && saved->home_assistant_url == server;
+           });
+}
+bool apply_mcp_settings(PreferenceClient &client, const QJsonObject &settings) {
+    return client.update("mcp", encoded(settings)) && await(client, [&] {
+               const auto saved = client.read();
+               return saved && saved->mcp.enabled;
+           });
+}
+
+bool remote_settings_contract(const TestAddress &address) {
+    UiPreferenceStore store(address.directory, true);
+    if (!store.update("homeAssistant", encoded(connection(9171, 'a'))))
+        return false;
+    PreferenceServer server(store, address.endpoint);
+    PreferenceClient writer(address.endpoint), stale(address.endpoint);
+    if (!server.listen() || !await(writer, [&] { return writer.read().has_value(); }) ||
+        !await(stale, [&] { return stale.read().has_value(); }))
+        return false;
+    auto proposed = connection(9172, 'b');
+    proposed.insert("read", false);
+    if (!apply_mcp_settings(writer, proposed))
+        return false;
+    // No store observer in this fixture. `stale` keeps the old revision until its own reply.
+    auto stale_write = proposed;
+    stale_write.insert("allow_shutdown", true);
+    return rejects_update(stale, "mcp", encoded(stale_write)) && saved_scopes(store) &&
+           reject_remote_conflicts(stale, store, proposed) && remembers_home_assistant_server(writer);
+}
 bool additional_contracts(const QString &endpoint) {
-    QTemporaryDir recovery, handover, mismatch;
+    QTemporaryDir recovery, handover, mismatch, remote;
     return recovery_contract({recovery.path(), endpoint + ".Recovery"}) &&
            authority_handover({handover.path(), endpoint + ".Authority"}) &&
-           production_handshake_rejection({mismatch.path(), endpoint + ".Mismatch"});
+           production_handshake_rejection({mismatch.path(), endpoint + ".Mismatch"}) &&
+           remote_settings_contract({remote.path(), endpoint + ".Remote"});
 }
 } // namespace
 int main(int argc, char **argv) {

@@ -21,6 +21,9 @@ class DeviceStatePublisher final : public QObject {
     explicit DeviceStatePublisher(WorkQueues &work);
     ~DeviceStatePublisher() override;
     void refresh();
+    void setRemoteReconciliation(std::function<void()> callback) {
+        reconcile_remote_ = std::move(callback);
+    }
     void setNfcReconciliation(std::function<void()> callback) {
         reconcile_nfc_ = std::move(callback);
     }
@@ -36,6 +39,7 @@ class DeviceStatePublisher final : public QObject {
     WorkQueues &work_;
     std::function<void()> reconcile_microphone_;
     std::function<void()> reconcile_nfc_;
+    std::function<void()> reconcile_remote_;
     std::shared_ptr<application::microphone::FirmwareStatePort> microphone_firmware_;
     std::shared_ptr<Delivery> delivery_;
     adapters::DeviceStateServer server_;

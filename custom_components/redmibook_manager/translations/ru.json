@@ -1,0 +1,126 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Подключение RedmiBook Manager",
+        "description": "Введите адрес ноутбука и код подключения, скопированный из RedmiBook Manager.",
+        "data": {
+          "host": "Имя хоста или IP-адрес",
+          "port": "Порт",
+          "pairing_code": "Код подключения"
+        }
+      },
+      "reconfigure": {
+        "title": "Настройка RedmiBook Manager",
+        "description": "Обновите адрес ноутбука или введите новый код подключения.",
+        "data": {
+          "host": "Имя хоста или IP-адрес",
+          "port": "Порт",
+          "pairing_code": "Код подключения"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Обновление доступа к RedmiBook Manager",
+        "description": "Скопируйте новый код подключения в RedmiBook Manager и введите его здесь.",
+        "data": {
+          "host": "Имя хоста или IP-адрес",
+          "port": "Порт",
+          "pairing_code": "Код подключения"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Не удалось подключиться. Проверьте адрес ноутбука, порт и включено ли подключение Home Assistant в RedmiBook Manager.",
+      "invalid_auth": "Код отклонён. Скопируйте актуальный код подключения из RedmiBook Manager.",
+      "invalid_host": "Введите корректное имя хоста или IP-адрес.",
+      "invalid_pairing_code": "Вставьте полный код подключения из RedmiBook Manager."
+    },
+    "abort": {
+      "already_configured": "Этот ноутбук уже настроен.",
+      "wrong_device": "По этому адресу находится другой ноутбук.",
+      "reauth_successful": "Код подключения обновлён.",
+      "reconfigure_successful": "Настройки подключения обновлены."
+    }
+  },
+  "entity": {
+    "button": {
+      "lock": {
+        "name": "Заблокировать сеанс"
+      },
+      "shutdown": {
+        "name": "Выключить ноутбук"
+      }
+    },
+    "number": {
+      "brightness": {
+        "name": "Яркость"
+      }
+    },
+    "media_player": {
+      "media": {
+        "name": "Медиа и громкость"
+      }
+    },
+    "select": {
+      "firmware_profile": {
+        "name": "Профиль BIOS",
+        "state": {
+          "quiet": "Тихий",
+          "balanced": "Сбалансированный",
+          "performance": "Производительный"
+        }
+      },
+      "power_scheme": {
+        "name": "Схема питания"
+      }
+    },
+    "sensor": {
+      "cpu_percent": {
+        "name": "Загрузка процессора"
+      },
+      "memory_percent": {
+        "name": "Использование памяти"
+      },
+      "memory_total_bytes": {
+        "name": "Объём оперативной памяти"
+      },
+      "memory_used_bytes": {
+        "name": "Занято оперативной памяти"
+      },
+      "battery_percent": {
+        "name": "Заряд батареи"
+      },
+      "battery_power_watts": {
+        "name": "Мощность батареи (разряд со знаком плюс)"
+      }
+    },
+    "binary_sensor": {
+      "ac_online": {
+        "name": "Питание от сети"
+      },
+      "battery_charging": {
+        "name": "Зарядка батареи"
+      }
+    }
+  },
+  "exceptions": {
+    "denied": {
+      "message": "Это действие не разрешено в RedmiBook Manager."
+    },
+    "unavailable": {
+      "message": "Ноутбук или действие сейчас недоступны."
+    },
+    "busy": {
+      "message": "Другое действие на ноутбуке ещё выполняется."
+    },
+    "unknown_outcome": {
+      "message": "Результат действия неизвестен. Перед повтором проверьте состояние ноутбука."
+    },
+    "command_failed": {
+      "message": "RedmiBook Manager отклонил команду."
+    },
+    "invalid_option": {
+      "message": "Выбранный вариант уже недоступен."
+    }
+  }
+}

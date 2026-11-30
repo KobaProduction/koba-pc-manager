@@ -5,9 +5,12 @@
 #include "presentation/presets/presets_model.hpp"
 #include <QApplication>
 #include <QDebug>
+#include <QDesktopServices>
+#include <QKeyEvent>
 #include <QMouseEvent>
 #include <QQuickItem>
 #include <QQuickWindow>
+#include <QTextBrowser>
 #include <QTimer>
 #include <array>
 
@@ -310,6 +313,78 @@ void preview_about(QQmlApplicationEngine &engine, presentation::ManagerModel &mo
         preview_license(engine, model, path);
     });
 }
+bool enter_port(QQuickItem &field, int port) {
+    field.forceActiveFocus();
+    if (!QMetaObject::invokeMethod(&field, "selectAll"))
+        return false;
+    QKeyEvent input(QEvent::KeyPress, Qt::Key_unknown, Qt::NoModifier, QString::number(port));
+    QCoreApplication::sendEvent(field.window(), &input);
+    return field.property("text").toString() == QString::number(port);
+}
+bool check_mcp_port_draft(QQuickItem &page, presentation::ManagerModel &model) {
+    auto *toggle = find_item(&page, QStringLiteral("mcpEnabled"));
+    auto *port = find_item(&page, QStringLiteral("mcpPort"));
+    auto *apply = find_item(&page, QStringLiteral("mcpApply"));
+    if (!toggle || !port || !apply || port->isVisible() || apply->isVisible())
+        return false;
+    if (!QMetaObject::invokeMethod(toggle, "click") || !port->isVisible() || !apply->isVisible() ||
+        apply->isEnabled())
+        return false;
+    const auto saved = [&model] { return model.mcp().value("port").toInt(); };
+    const int original = saved();
+    const int updated = original == 65535 ? original - 1 : original + 1;
+    if (!enter_port(*port, updated) || saved() != original || !apply->isEnabled() ||
+        !QMetaObject::invokeMethod(apply, "click") || saved() != updated || apply->isEnabled())
+        return false;
+    if (!enter_port(*port, original) || !QMetaObject::invokeMethod(toggle, "click") || port->isVisible() ||
+        apply->isVisible() || saved() != updated)
+        return false;
+    return QMetaObject::invokeMethod(toggle, "click") && port->property("text").toInt() == updated &&
+           !apply->isEnabled() && enter_port(*port, original) && QMetaObject::invokeMethod(apply, "click") &&
+           saved() == original;
+}
+bool check_addresses_dialog(QQuickWindow &window) {
+    auto *trigger = find_item(window.contentItem(), QStringLiteral("mcpAddresses"));
+    auto *dialog = window.findChild<QObject *>(QStringLiteral("mcpAddressDialog"));
+    if (!trigger || !dialog || !trigger->isVisible() || !QMetaObject::invokeMethod(trigger, "click"))
+        return false;
+    return dialog->property("visible").toBool() && QMetaObject::invokeMethod(dialog, "close");
+}
+class BrowserDispatchFixture final : public QTextBrowser {
+  protected:
+    QVariant loadResource(int, const QUrl &) override {
+        return QStringLiteral("<html></html>");
+    }
+};
+bool check_home_assistant_browser_dispatch(presentation::ManagerModel &model) {
+    BrowserDispatchFixture browser;
+    QDesktopServices::setUrlHandler(QStringLiteral("http"), &browser, "setSource");
+    const bool opened = model.openHomeAssistant(QStringLiteral("ha.example:8123"));
+    QDesktopServices::unsetUrlHandler(QStringLiteral("http"));
+    const QUrl target(
+        QStringLiteral("http://ha.example:8123/config/integrations/dashboard/add?domain=redmibook_manager"));
+    return opened && browser.source() == target &&
+           model.homeAssistant().value("server").toString() == QStringLiteral("http://ha.example:8123");
+}
+bool set_up_local_mcp_preview(QQuickWindow &window, presentation::ManagerModel &model) {
+    auto *scroll = find_item(window.contentItem(), QStringLiteral("settingsScroll"));
+    if (!scroll)
+        return false;
+    auto *content = scroll->property("contentItem").value<QObject *>();
+    if (content) {
+        QTimer::singleShot(75, content, [content] {
+            content->setProperty("contentY", content->property("contentHeight").toReal() -
+                                                 content->property("height").toReal());
+        });
+    }
+    if (!check_mcp_port_draft(*window.contentItem(), model))
+        return false;
+    auto *ha_port = find_item(window.contentItem(), QStringLiteral("homeAssistantPort"));
+    auto *ha_addresses = find_item(window.contentItem(), QStringLiteral("homeAssistantAddresses"));
+    return ha_port && !ha_port->isVisible() && ha_addresses && !ha_addresses->isVisible() &&
+           model.mcp().value("enabled").toBool() && check_addresses_dialog(window) &&
+           check_home_assistant_browser_dispatch(model);
+}
 void preview_indicators(QQmlApplicationEngine &engine, presentation::ManagerModel &model,
                         const QString &path) {
     if (path.isEmpty()) {
@@ -317,11 +392,10 @@ void preview_indicators(QQmlApplicationEngine &engine, presentation::ManagerMode
         return;
     }
     auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
-    auto *scroll = find_item(window->contentItem(), QStringLiteral("settingsScroll"));
-    auto *content = scroll == nullptr ? nullptr : scroll->property("contentItem").value<QObject *>();
-    if (content != nullptr) {
-        content->setProperty("contentY", content->property("contentHeight").toReal() -
-                                             content->property("height").toReal());
+    if (!window || !set_up_local_mcp_preview(*window, model)) {
+        qWarning("Inline MCP port draft workflow failed in the isolated preference fixture.");
+        QCoreApplication::exit(1);
+        return;
     }
     QTimer::singleShot(150, &engine, [&engine, &model, path] {
         if (!save_screenshot(engine, path + QStringLiteral(".indicator.png"))) {

@@ -13,12 +13,16 @@ class PreferenceServer final : public QObject {
     ~PreferenceServer() override;
     bool listen();
     void broadcast();
+    void set_home_assistant_fingerprint(QString fingerprint);
+    void set_remote_network(application::remote_control::NetworkStatus network);
 
   private:
     UiPreferenceStore &store_;
     QString endpoint_;
     QLocalServer server_;
     QSet<QLocalSocket *> peers_;
+    QString home_assistant_fingerprint_;
+    application::remote_control::NetworkStatus network_;
     void accept();
     void handle(QLocalSocket *socket);
     bool handle_frame(QLocalSocket *socket, const QJsonObject &object);
@@ -34,6 +38,12 @@ class PreferenceClient final : public QObject, public application::PreferencePor
         return connection_;
     }
     void reconnect() override;
+    std::string home_assistant_fingerprint() const override {
+        return home_assistant_fingerprint_;
+    }
+    application::remote_control::NetworkStatus remote_network() const override {
+        return network_;
+    }
     void on_connection_failure(std::function<void()> handler) {
         recovery_ = std::move(handler);
     }
@@ -63,6 +73,8 @@ class PreferenceClient final : public QObject, public application::PreferencePor
     void set_connection(application::PreferenceConnection state);
     int reconnect_delay_{250};
     std::optional<application::UiPreferences> cache_;
+    std::string home_assistant_fingerprint_;
+    application::remote_control::NetworkStatus network_;
     std::function<void()> changed_;
     std::function<void()> error_;
     std::function<void()> recovery_;

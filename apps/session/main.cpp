@@ -15,6 +15,7 @@
 #include "application/runtime/connection_health.hpp"
 #include "apps/session/device_state_publisher.hpp"
 #include "apps/session/input_actions.hpp"
+#include "apps/session/remote_runtime.hpp"
 #include "apps/session/update_scheduler.hpp"
 #include "apps/session/vendor_actions.hpp"
 #include "presentation/common/preferences.hpp"
@@ -79,24 +80,29 @@ std::unique_ptr<manager::session::InputActions> session_input(manager::presentat
 class SessionRuntime final {
   public:
     SessionRuntime(manager::presentation::Preferences &preferences, const QString &directory,
-                   const QCommandLineParser &parser)
+                   const QCommandLineParser &parser, manager::adapters::PreferenceAuthority &authority)
         : read_(diagnostic_), osd_(preferences, manager::adapters::raise_osd_window),
           updates_(preferences, directory), server_(read_, osd_, &osd_),
           input_(session_input(osd_, work_, parser)),
           nfc_(manager::adapters::make_nfc_tag(), work_.observations,
                manager::adapters::session_endpoint() + QStringLiteral(".Nfc.v1")),
-          state_(work_), vendor_(
-                             preferences, osd_, work_,
-                             [] {
-                                 manager::adapters::launch_component(QStringLiteral("redmibook-manager"),
-                                                                     {QStringLiteral("--overview")});
-                             },
-                             [] {
-                                 manager::adapters::launch_component(QStringLiteral("redmibook-tray"),
-                                                                     {QStringLiteral("--open-dashboard")});
-                             },
-                             [this] { state_.refresh(); }) {
+          state_(work_), remote_(preferences, directory, work_.observations, authority),
+          vendor_(
+              preferences, osd_, work_,
+              [] {
+                  manager::adapters::launch_component(QStringLiteral("redmibook-manager"),
+                                                      {QStringLiteral("--overview")});
+              },
+              [] {
+                  manager::adapters::launch_component(QStringLiteral("redmibook-tray"),
+                                                      {QStringLiteral("--open-dashboard")});
+              },
+              [this] {
+                  state_.refresh();
+                  remote_.refresh();
+              }) {
         state_.setMicrophoneReconciliation([this] { vendor_.reconcileMicrophone(); });
+        state_.setRemoteReconciliation([this] { remote_.refresh(); });
         state_.setNfcReconciliation([this] { nfc_.refresh(); });
         nfc_.listen();
         ready = server_.listen();
@@ -119,16 +125,17 @@ class SessionRuntime final {
     std::unique_ptr<manager::session::InputActions> input_;
     manager::adapters::NfcServer nfc_;
     manager::session::DeviceStatePublisher state_;
+    manager::session::RemoteRuntime remote_;
     manager::session::VendorActions vendor_;
 };
 int run_session(QApplication &app, manager::presentation::Preferences &preferences, const QString &directory,
-                const QCommandLineParser &parser, manager::adapters::PreferenceClient &client) {
+                const QCommandLineParser &parser, manager::adapters::PreferenceAuthority &authority) {
     std::unique_ptr<SessionRuntime> runtime;
     QObject boot_context;
     const auto start = [&] {
-        if (runtime || !client.read() || !preferences.available())
+        if (runtime || !authority.client().read() || !preferences.available())
             return;
-        runtime = std::make_unique<SessionRuntime>(preferences, directory, parser);
+        runtime = std::make_unique<SessionRuntime>(preferences, directory, parser, authority);
         if (!runtime->ready)
             app.exit(1);
     };
@@ -168,7 +175,7 @@ int run_resident_session(QApplication &app, const QCommandLineParser &parser) {
     manager::adapters::PreferenceAuthority authority(directory, manager::adapters::preferences_endpoint(),
                                                      preset_catalog);
     manager::presentation::Preferences preferences(authority.client());
-    return run_session(app, preferences, directory, parser, authority.client());
+    return run_session(app, preferences, directory, parser, authority);
 }
 } // namespace
 

@@ -164,6 +164,17 @@ Pane {
                     TraySettings { manager: root.manager; presets: root.presets; Layout.fillWidth: true }
                 }
             }
+            HomeAssistantSettings {
+                manager: root.manager
+                enabled: root.preferencesAvailable
+                Layout.fillWidth: true
+            }
+            HomeAssistantSettings {
+                manager: root.manager
+                forMcp: true
+                enabled: root.preferencesAvailable
+                Layout.fillWidth: true
+            }
             Surface {
                 cornerRadius: root.manager.cornerRadius
                 padding: 18

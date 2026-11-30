@@ -16,6 +16,7 @@ Qt source, build instructions, component copyrights and licenses:
 - https://code.qt.io/cgit/qt/qtsvg.git/tree/?h=v6.10.2
 - https://code.qt.io/cgit/qt/qtimageformats.git/tree/?h=v6.10.2
 - https://code.qt.io/cgit/qt/qttranslations.git/tree/?h=v6.10.2
+- https://code.qt.io/cgit/qt/qtwebsockets.git/tree/?h=v6.10.2
 
 The `Qt` directory contains the upstream license texts from these pinned modules
 and component attribution extracted from Qt's SPDX documents. Some listed components
@@ -30,6 +31,11 @@ https://gcc.gnu.org/releases.html (GCC 13.1.0).
 The source repository includes Chromium checkdeps under its BSD license, with
 provenance and adaptations recorded in `tools/vendor/chromium_checkdeps`. It is a
 development-only tool and is not included in runtime packages.
+
+The MCP transport uses cpp-httplib 0.58.0 (MIT). MCP over HTTPS and the managed
+certificates use Mbed TLS 3.6.7 (Apache-2.0). The installed licenses directory contains their license texts and
+attributions. The exact source archives and SHA-256 identities are pinned in
+`cmake/McpHttpDependency.cmake`.
 
 ## MingCute icon
 

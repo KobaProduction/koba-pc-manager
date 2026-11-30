@@ -1,4 +1,5 @@
 #include "adapters/storage/ui_preferences/store.hpp"
+#include "adapters/storage/ui_preferences/home_assistant_codec.hpp"
 #include "adapters/storage/ui_preferences/presets_codec.hpp"
 #include "application/presets/starter.hpp"
 #include <QDebug>
@@ -87,7 +88,13 @@ application::UiPreferences decode(const QJsonObject &object) {
         .battery_interval_ms = read_battery_interval(ui),
         .tray_sections = read_tray_sections(ui),
         .tray_presets = decode_presets(ui.value("trayPresets"))
-                            .value_or(std::vector<application::presets::Preset>{{"invalid", {}, true, {}}})};
+                            .value_or(std::vector<application::presets::Preset>{{"invalid", {}, true, {}}}),
+        .home_assistant = decode_remote_connection(ui.value("homeAssistant").toObject(), true)
+                              .value_or(application::remote_control::HomeAssistantSettings{}),
+        .mcp = decode_remote_connection(ui.value("mcp").toObject(), false)
+                   .value_or(application::remote_control::ConnectionSettings{
+                       .port = application::remote_control::mcp_port}),
+        .home_assistant_url = ui.value("homeAssistantUrl").toString().toStdString()};
 }
 
 std::optional<QJsonValue> encode_integer(const QString &text, bool (*accept)(int)) {
@@ -95,13 +102,26 @@ std::optional<QJsonValue> encode_integer(const QString &text, bool (*accept)(int
     const int value = text.toInt(&parsed);
     return parsed && accept(value) ? std::optional<QJsonValue>(value) : std::nullopt;
 }
+std::optional<QJsonValue> encode_array(const QString &text) {
+    const auto document = QJsonDocument::fromJson(text.toUtf8());
+    return document.isArray() ? std::optional<QJsonValue>(document.array()) : std::nullopt;
+}
+
+std::optional<QJsonValue> encode_connection(const QString &text, bool home_assistant) {
+    const auto document = QJsonDocument::fromJson(text.toUtf8());
+    const auto object = document.object();
+    return document.isObject() && decode_remote_connection(object, home_assistant)
+               ? std::optional<QJsonValue>(object)
+               : std::nullopt;
+}
+
 std::optional<QJsonValue> encode_preference(std::string_view key, const QString &text) {
     if (key == "batteryIntervalMs")
         return encode_integer(text, application::valid_battery_interval);
-    if (key == "refreshCycleRates" || key == "traySections" || key == "trayPresets") {
-        const auto document = QJsonDocument::fromJson(text.toUtf8());
-        return document.isArray() ? std::optional<QJsonValue>(document.array()) : std::nullopt;
-    }
+    if (key == "refreshCycleRates" || key == "traySections" || key == "trayPresets")
+        return encode_array(text);
+    if (key == "homeAssistant" || key == "mcp")
+        return encode_connection(text, key == "homeAssistant");
     // Legacy fnKAction is ignored on read and must never become an active binding again.
     if (key == "fnKAction")
         return std::nullopt;

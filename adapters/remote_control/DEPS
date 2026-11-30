@@ -1,0 +1,11 @@
+# The TLS identity adapter owns key and certificate generation.
+specific_include_rules = {
+    '^server_identity\\.cpp$': [
+        '+mbedtls/ctr_drbg.h',
+        '+mbedtls/entropy.h',
+        '+mbedtls/oid.h',
+        '+mbedtls/pk.h',
+        '+mbedtls/rsa.h',
+        '+mbedtls/x509_crt.h',
+    ],
+}

@@ -221,10 +221,12 @@ if(BUILD_TESTING)
     target_link_libraries(nfc-draft-tests PRIVATE manager_nfc_application project_options)
     add_test(NAME nfc-draft-contract COMMAND nfc-draft-tests)
 endif()
+include(cmake/RemoteControlCore.cmake)
+
 if(NOT MANAGER_BUILD_DESKTOP)
     return()
 endif()
-find_package(Qt6 6.10.2 EXACT REQUIRED COMPONENTS Core Gui Widgets Svg Network Concurrent Qml Quick QuickControls2 LinguistTools)
+find_package(Qt6 6.10.2 EXACT REQUIRED COMPONENTS Core Gui Widgets Svg Network WebSockets Concurrent Qml Quick QuickControls2 LinguistTools)
 add_library(manager_nfc_files STATIC adapters/storage/nfc_files.cpp)
 target_link_libraries(manager_nfc_files PUBLIC manager_nfc_application PRIVATE Qt6::Concurrent project_options)
 qt_standard_project_setup(REQUIRES 6.10 I18N_SOURCE_LANGUAGE en I18N_TRANSLATED_LANGUAGES ru)
@@ -296,6 +298,7 @@ qt_add_resources(manager_icons "manager_symbols"
         presentation/assets/service-connected.svg presentation/assets/service-disconnected.svg
         presentation/assets/battery-limit.svg
         presentation/assets/warning.svg presentation/assets/display.svg presentation/assets/balanced.svg
+        presentation/assets/copy.svg
         presentation/assets/quiet.svg presentation/assets/turbo.svg presentation/assets/diagnostic.svg
         presentation/assets/manager.svg presentation/assets/vendor-key.svg
         presentation/assets/battery.svg
@@ -338,7 +341,8 @@ qt_add_qml_module(manager_presentation
     QML_FILES presentation/qml/Main.qml presentation/qml/ManagerContent.qml presentation/qml/LoadingSkeleton.qml presentation/qml/pages/OverviewPage.qml
         presentation/qml/LazyPage.qml presentation/qml/ErrorDialog.qml
         presentation/qml/MonitorPicker.qml presentation/qml/Surface.qml presentation/qml/ModalDialog.qml presentation/qml/ChoiceBox.qml presentation/qml/NeutralCheckBox.qml presentation/qml/RefreshRateButtons.qml presentation/qml/AppPalette.qml presentation/qml/LicenseDialog.qml presentation/qml/pages/AboutPage.qml
-        presentation/qml/pages/TrayPage.qml presentation/qml/pages/TraySettings.qml presentation/qml/pages/SettingsPage.qml presentation/qml/pages/UnsupportedPage.qml presentation/qml/pages/HardwarePage.qml
+        presentation/qml/pages/TrayPage.qml presentation/qml/pages/TraySettings.qml presentation/qml/pages/SettingsPage.qml
+        presentation/qml/pages/HomeAssistantSettings.qml presentation/qml/pages/UnsupportedPage.qml presentation/qml/pages/HardwarePage.qml
         presentation/qml/pages/BatteryPage.qml presentation/qml/pages/HotkeysPage.qml presentation/qml/pages/DevicePage.qml presentation/qml/pages/NfcCard.qml
         presentation/qml/pages/NfcRecordManager.qml presentation/qml/pages/NfcRecordsDialog.qml
         presentation/qml/pages/NfcDraftList.qml presentation/qml/pages/NfcRecordDialog.qml
@@ -514,6 +518,7 @@ if(BUILD_TESTING)
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")
 endif()
 
+include(cmake/RemoteControlAdapters.cmake)
 include(cmake/Quality.cmake)
 include(cmake/Packaging.cmake)
 

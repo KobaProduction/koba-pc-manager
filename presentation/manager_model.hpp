@@ -19,6 +19,8 @@ class ManagerModel final : public QObject {
     Q_PROPERTY(int themeIndex READ themeIndex NOTIFY changed)
     Q_PROPERTY(int osdPositionIndex READ osdPositionIndex NOTIFY changed)
     Q_PROPERTY(bool trayAutostart READ trayAutostart NOTIFY changed)
+    Q_PROPERTY(QVariantMap homeAssistant READ homeAssistant NOTIFY changed)
+    Q_PROPERTY(QVariantMap mcp READ mcp NOTIFY changed)
     Q_PROPERTY(int vendorKeyAction READ vendorKeyAction NOTIFY changed)
     Q_PROPERTY(int fnSAction READ fnSAction NOTIFY changed)
     Q_PROPERTY(QString osdScreen READ osdScreen NOTIFY changed)
@@ -46,6 +48,14 @@ class ManagerModel final : public QObject {
     [[nodiscard]] int themeIndex() const;
     [[nodiscard]] int osdPositionIndex() const;
     [[nodiscard]] bool trayAutostart() const;
+    QVariantMap homeAssistant() const;
+    QVariantMap mcp() const;
+    Q_INVOKABLE bool saveRemoteConnection(bool forMcp, const QVariantMap &settings, bool rotate,
+                                          const QString &revision);
+    Q_INVOKABLE bool copyRemoteConnection(bool forMcp, int index) const;
+    Q_INVOKABLE void copyRemoteAddress(bool forMcp, int index) const;
+    Q_INVOKABLE void copyMcpCertificate() const;
+    Q_INVOKABLE bool openHomeAssistant(const QString &server);
     int vendorKeyAction() const;
     int fnSAction() const;
     QString osdScreen() const;
@@ -119,6 +129,16 @@ class ManagerModel final : public QObject {
     int pending_design_{0};
     bool busy_{false};
     bool preference_error_{false};
+    struct IssuedToken {
+        QString value;
+        std::string digest;
+    };
+    IssuedToken issued_home_assistant_token_;
+    IssuedToken issued_mcp_token_;
+    QVariantMap remoteConnection(bool for_mcp) const;
+    bool persistRemoteConnection(bool for_mcp,
+                                 const application::remote_control::ConnectionSettings &settings,
+                                 const QString &token);
     void request(application::SessionCommand command);
     void finishRequest(const application::SessionReply &reply);
 };

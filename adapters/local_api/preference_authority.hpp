@@ -15,6 +15,14 @@ class PreferenceAuthority final : public QObject {
     PreferenceClient &client() {
         return client_;
     }
+    void set_home_assistant_fingerprint(QString fingerprint) {
+        if (server_)
+            server_->set_home_assistant_fingerprint(std::move(fingerprint));
+    }
+    void set_remote_network(application::remote_control::NetworkStatus network) {
+        if (server_)
+            server_->set_remote_network(std::move(network));
+    }
     bool owns_authority() const {
         return server_ != nullptr;
     }

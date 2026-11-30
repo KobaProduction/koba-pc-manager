@@ -1,4 +1,5 @@
 #include "adapters/local_api/preference_channel.hpp"
+#include "adapters/local_api/remote_network_codec.hpp"
 #include "adapters/storage/ui_preferences/presets_codec.hpp"
 #include "application/runtime/build_identity.hpp"
 #include <QJsonArray>
@@ -73,8 +74,23 @@ void PreferenceServer::send(QLocalSocket *socket, qint64 id, bool ok) {
         socket->write(frame({{"id", id}, {"ok", false}, {"error", "invalid-settings"}}));
         return;
     }
-    socket->write(
-        frame({{"id", id}, {"ok", ok}, {"snapshot", QJsonDocument::fromJson(store_.snapshot()).object()}}));
+    socket->write(frame({{"id", id},
+                         {"ok", ok},
+                         {"snapshot", QJsonDocument::fromJson(store_.snapshot()).object()},
+                         {"homeAssistantFingerprint", home_assistant_fingerprint_},
+                         {"remoteNetwork", encode_remote_network(network_)}}));
+}
+void PreferenceServer::set_home_assistant_fingerprint(QString fingerprint) {
+    if (fingerprint != home_assistant_fingerprint_) {
+        home_assistant_fingerprint_ = std::move(fingerprint);
+        broadcast();
+    }
+}
+void PreferenceServer::set_remote_network(application::remote_control::NetworkStatus network) {
+    if (network != network_) {
+        network_ = std::move(network);
+        broadcast();
+    }
 }
 void PreferenceServer::broadcast() {
     const auto peers = peers_;
@@ -115,7 +131,9 @@ bool PreferenceServer::handle_frame(QLocalSocket *socket, const QJsonObject &obj
 bool PreferenceServer::apply(const QJsonObject &object) {
     const auto op = object.value("op").toString();
     const auto current = store_.read();
-    const bool destructive = object.value("key") == "trayPresets" || op == "reset";
+    const auto key_name = object.value("key");
+    const bool destructive =
+        key_name == "trayPresets" || key_name == "homeAssistant" || key_name == "mcp" || op == "reset";
     if (destructive &&
         (!current || object.value("revision").toInteger(-1) != static_cast<qint64>(current->revision)))
         return false;
@@ -124,11 +142,13 @@ bool PreferenceServer::apply(const QJsonObject &object) {
     if (op != "update")
         return false;
     const auto key = object.value("key").toString();
-    const QStringList allowed{
-        "language",  "theme",           "osdPosition",       "osdScreen",    "trayAutostart",
-        "design",    "autoUpdates",     "roundedCorners",    "osdSound",     "refreshCycleRates",
-        "fnSAction", "vendorKeyAction", "batteryIntervalMs", "traySections", "trayPresets",
-        "osdEnabled"};
+    const QStringList allowed{"language",          "theme",          "osdPosition",
+                              "osdScreen",         "trayAutostart",  "design",
+                              "autoUpdates",       "roundedCorners", "osdSound",
+                              "refreshCycleRates", "fnSAction",      "vendorKeyAction",
+                              "batteryIntervalMs", "traySections",   "trayPresets",
+                              "osdEnabled",        "homeAssistant",  "mcp",
+                              "homeAssistantUrl"};
     return allowed.contains(key) &&
            store_.update(key.toStdString(), object.value("value").toString().toStdString());
 }
@@ -238,6 +258,8 @@ bool PreferenceClient::accept_snapshot(const QJsonObject &message) {
     if (!snapshot || message.contains("error"))
         return false;
     cache_ = snapshot;
+    home_assistant_fingerprint_ = message.value("homeAssistantFingerprint").toString().toStdString();
+    network_ = decode_remote_network(message.value("remoteNetwork").toObject());
     compatible_ = true;
     set_connection(application::PreferenceConnection::Ready);
     reconnect_delay_ = 250;
@@ -250,7 +272,8 @@ bool PreferenceClient::request(QJsonObject message) {
     if (!compatible_ || !cache_ || socket_.state() != QLocalSocket::ConnectedState || pending_.size() >= 16)
         return false;
     const auto id = next_id_++;
-    if (message.value("key") == "trayPresets" || message.value("op") == "reset")
+    const auto key = message.value("key");
+    if (key == "trayPresets" || key == "homeAssistant" || key == "mcp" || message.value("op") == "reset")
         message.insert("revision", static_cast<qint64>(cache_->revision));
     message.insert("id", id);
     const auto bytes = frame(message);

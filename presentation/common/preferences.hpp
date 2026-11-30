@@ -38,6 +38,26 @@ class Preferences final : public QObject {
         refresh();
         return true;
     }
+    const application::remote_control::HomeAssistantSettings &home_assistant() const {
+        return value_.home_assistant;
+    }
+    const application::remote_control::ConnectionSettings &mcp() const {
+        return value_.mcp;
+    }
+    bool set_remote_connection(bool for_mcp, const QString &settings);
+    QString home_assistant_url() const {
+        return QString::fromStdString(value_.home_assistant_url);
+    }
+    bool set_home_assistant_url(const QString &url);
+    QString home_assistant_fingerprint() const {
+        return available() ? QString::fromStdString(store_.home_assistant_fingerprint()) : QString{};
+    }
+    const application::remote_control::NetworkStatus &remote_network() const {
+        return network_;
+    }
+    std::uint64_t revision() const {
+        return value_.revision;
+    }
     [[nodiscard]] QString osd_position() const;
     bool set_osd_position(const QString &value);
     [[nodiscard]] bool tray_autostart() const;
@@ -109,6 +129,8 @@ class Preferences final : public QObject {
     bool initialized_{false};
     ThemeController appearance_;
     QString effective_language_;
+    QString last_home_assistant_fingerprint_;
+    application::remote_control::NetworkStatus network_;
     bool apply_language(const QString &requested);
     void apply_theme();
 };

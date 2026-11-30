@@ -604,6 +604,10 @@ Copyright (c) 2026 Koba Production
 </context>
     <context>
         <name>manager::presentation::ManagerModel</name>
+        <message><source>Settings have changed. Try again.</source><translation>Настройки изменились. Повторите попытку.</translation></message>
+        <message><source>Select a valid port. Enabled connections require different ports.</source><translation>Укажите допустимый порт. Для включённых подключений нужны разные порты.</translation></message>
+        <message><source>Enter the address of your Home Assistant server.</source><translation>Введите адрес вашего сервера Home Assistant.</translation></message>
+        <message><source>Could not open Home Assistant in the browser.</source><translation>Не удалось открыть Home Assistant в браузере.</translation></message>
         <message><source>Could not reset preferences.</source><translation>Не удалось сбросить настройки.</translation></message>
         <message>
             <source>Could not save preferences.</source>
@@ -1943,5 +1947,39 @@ Tray: %3 (%4)</source>
             <source>Error</source>
             <translation>Ошибка</translation>
         </message>
+    </context>
+    <context>
+        <name>HomeAssistantSettings</name>
+        <message><source>Home Assistant</source><translation>Home Assistant</translation></message>
+        <message><source>MCP</source><translation>MCP</translation></message>
+        <message><source>Enable Home Assistant</source><translation>Включить Home Assistant</translation></message>
+        <message><source>Enable MCP on the local network</source><translation>Включить MCP в локальной сети</translation></message>
+        <message><source>Enable MCP on this laptop</source><translation>Включить MCP на этом ноутбуке</translation></message>
+        <message><source>Port</source><translation>Порт</translation></message>
+        <message><source>Apply</source><translation>Применить</translation></message>
+        <message><source>Allow access from the local network</source><translation>Разрешить доступ из локальной сети</translation></message>
+        <message><source>Local network access</source><translation>Доступ из локальной сети</translation></message>
+        <message><source>Access from this laptop only</source><translation>Доступ только с этого ноутбука</translation></message>
+        <message><source>Restrict to this laptop</source><translation>Ограничить доступ этим ноутбуком</translation></message>
+        <message><source>Connection addresses</source><translation>Адреса подключения</translation></message>
+        <message><source>No active IPv4 addresses</source><translation>Нет активных IPv4-адресов</translation></message>
+        <message><source>The listener is not ready</source><translation>Служба ещё не предоставила адреса</translation></message>
+        <message><source>Port %1</source><translation>Порт %1</translation></message>
+        <message><source>This laptop</source><translation>Этот ноутбук</translation></message>
+        <message><source>Copy address</source><translation>Скопировать адрес</translation></message>
+        <message><source>Copy MCP trust certificate</source><translation>Скопировать сертификат MCP</translation></message>
+        <message><source>Allow reading laptop state</source><translation>Разрешить чтение состояния ноутбука</translation></message>
+        <message><source>Allow device controls</source><translation>Разрешить управление устройством</translation></message>
+        <message><source>Allow locking the laptop</source><translation>Разрешить блокировку ноутбука</translation></message>
+        <message><source>Allow shutting down the laptop</source><translation>Разрешить выключение ноутбука</translation></message>
+        <message><source>Open in Home Assistant</source><translation>Открыть в Home Assistant</translation></message>
+        <message><source>Copy MCP setup</source><translation>Скопировать параметры MCP</translation></message>
+        <message><source>Copy pairing code</source><translation>Скопировать код подключения</translation></message>
+        <message><source>Pairing code</source><translation>Код подключения</translation></message>
+        <message><source>Replace pairing code</source><translation>Заменить код подключения</translation></message>
+        <message><source>Home Assistant server</source><translation>Адрес сервера Home Assistant</translation></message>
+        <message><source>Close</source><translation>Закрыть</translation></message>
+        <message><source>Generate MCP setup</source><translation>Создать параметры MCP</translation></message>
+        <message><source>Generate pairing code</source><translation>Создать код подключения</translation></message>
     </context>
 </TS>

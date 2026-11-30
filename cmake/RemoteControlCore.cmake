@@ -1,0 +1,21 @@
+add_library(manager_remote_application STATIC application/remote_control/service.cpp)
+target_link_libraries(manager_remote_application PUBLIC manager_application PRIVATE project_options)
+set_target_properties(manager_remote_application PROPERTIES AUTOMOC OFF)
+
+if(WIN32)
+    add_library(manager_remote_native STATIC
+        adapters/windows/remote_control/volume.cpp adapters/windows/remote_control/media.cpp
+        adapters/windows/remote_control/session.cpp adapters/windows/remote_control/telemetry.cpp)
+    target_compile_definitions(manager_remote_native PRIVATE _WIN32_WINNT=0x0602 WIN32_LEAN_AND_MEAN NOMINMAX)
+    target_link_libraries(manager_remote_native PRIVATE ole32 uuid user32 advapi32)
+else()
+    add_library(manager_remote_native STATIC adapters/linux/remote_control/controls.cpp)
+endif()
+target_link_libraries(manager_remote_native PUBLIC manager_application PRIVATE project_options)
+set_target_properties(manager_remote_native PROPERTIES AUTOMOC OFF)
+if(BUILD_TESTING)
+    add_executable(remote-control-tests tests/remote_control_tests.cpp)
+    target_link_libraries(remote-control-tests PRIVATE manager_remote_application project_options)
+    add_test(NAME remote-control-contract COMMAND remote-control-tests)
+    set_tests_properties(remote-control-contract PROPERTIES TIMEOUT 10)
+endif()

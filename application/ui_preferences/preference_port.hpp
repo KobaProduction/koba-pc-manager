@@ -1,4 +1,5 @@
 #pragma once
+#include "application/remote_control/network_status.hpp"
 #include "application/ui_preferences/preferences.hpp"
 #include <cstdint>
 #include <functional>
@@ -12,6 +13,12 @@ class PreferencePort {
     virtual ~PreferencePort() = default;
     virtual PreferenceConnection connection() const {
         return PreferenceConnection::Ready;
+    }
+    virtual std::string home_assistant_fingerprint() const {
+        return {};
+    }
+    virtual remote_control::NetworkStatus remote_network() const {
+        return {};
     }
     virtual void reconnect() {}
     virtual void observe_connection(const std::function<void()> &) {}

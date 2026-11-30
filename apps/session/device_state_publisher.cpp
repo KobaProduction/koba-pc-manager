@@ -12,6 +12,8 @@ void DeviceStatePublisher::reconcile() {
         reconcile_microphone_();
     if (reconcile_nfc_)
         reconcile_nfc_();
+    if (reconcile_remote_)
+        reconcile_remote_();
     refresh_local();
     refresh_firmware();
 }

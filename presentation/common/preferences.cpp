@@ -206,18 +206,33 @@ bool Preferences::set_tray_section_enabled(const QString &id, bool enabled) {
 
 void Preferences::refresh() {
     const auto next = store_.read();
-    if (!next || (initialized_ && next->revision == value_.revision))
+    const auto fingerprint = home_assistant_fingerprint();
+    const auto network = available() ? store_.remote_network() : application::remote_control::NetworkStatus{};
+    const bool pairing_changed = std::exchange(last_home_assistant_fingerprint_, fingerprint) != fingerprint;
+    const bool network_changed = std::exchange(network_, network) != network;
+    if (next && (!initialized_ || next->revision != value_.revision)) {
+        if (!apply_language(QString::fromStdString(next->language)))
+            return;
+        const bool theme_changed = !initialized_ || next->theme != value_.theme;
+        value_ = *next;
+        initialized_ = true;
+        if (theme_changed)
+            apply_theme();
+    } else if (!pairing_changed && !network_changed) {
         return;
-    if (!apply_language(QString::fromStdString(next->language)))
-        return;
-    const bool theme_changed = !initialized_ || next->theme != value_.theme;
-    value_ = *next;
-    initialized_ = true;
-    if (theme_changed)
-        apply_theme();
+    }
     emit changed();
 }
 
+bool Preferences::set_remote_connection(bool for_mcp, const QString &settings) {
+    if (!store_.update(for_mcp ? "mcp" : "homeAssistant", settings.toStdString()))
+        return false;
+    refresh();
+    return true;
+}
+bool Preferences::set_home_assistant_url(const QString &url) {
+    return store_.update("homeAssistantUrl", url.toStdString());
+}
 bool Preferences::set_language(const QString &value) {
     if (!store_.update("language", value.toStdString())) {
         apply_language(language());
