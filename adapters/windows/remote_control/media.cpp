@@ -9,15 +9,15 @@ using application::media::Status;
 std::optional<WORD> app_command(Command command) {
     switch (command) {
     case Command::Play:
-        return APPCOMMAND_MEDIA_PLAY;
+        return WORD{APPCOMMAND_MEDIA_PLAY};
     case Command::Pause:
-        return APPCOMMAND_MEDIA_PAUSE;
+        return WORD{APPCOMMAND_MEDIA_PAUSE};
     case Command::PlayPause:
-        return APPCOMMAND_MEDIA_PLAY_PAUSE;
+        return WORD{APPCOMMAND_MEDIA_PLAY_PAUSE};
     case Command::Next:
-        return APPCOMMAND_MEDIA_NEXTTRACK;
+        return WORD{APPCOMMAND_MEDIA_NEXTTRACK};
     case Command::Previous:
-        return APPCOMMAND_MEDIA_PREVIOUSTRACK;
+        return WORD{APPCOMMAND_MEDIA_PREVIOUSTRACK};
     }
     return {};
 }

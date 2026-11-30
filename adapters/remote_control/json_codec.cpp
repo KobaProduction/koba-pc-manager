@@ -126,7 +126,8 @@ struct SnapshotFields {
                                : QJsonValue(QJsonValue::Null);
         values.insert(key, value);
         metadata.insert(key, QJsonObject{{QStringLiteral("available"), !value.isNull()},
-                                         {QStringLiteral("observed_at_ms"), observation.observed_at_ms}});
+                                         {QStringLiteral("observed_at_ms"),
+                                          static_cast<qint64>(observation.observed_at_ms)}});
     }
 };
 } // namespace
