@@ -16,14 +16,15 @@
 
 namespace manager::adapters::remote_control {
 namespace {
+namespace app = application::remote_control;
 using namespace std::chrono_literals;
 using Clock = std::chrono::steady_clock;
 using Handler = httplib::Server::HandlerResponse;
 constexpr auto response_timeout = 12s;
 constexpr auto worker_count = 4;
 constexpr auto queued_connections = 8;
-constexpr auto verifier_bytes = 32;
 constexpr auto endpoint = "/mcp";
+constexpr auto caller_key = "mcp-caller";
 
 QByteArrayView bytes(const std::string &value) {
     return {value.data(), static_cast<qsizetype>(value.size())};
@@ -32,26 +33,16 @@ bool valid_token(QByteArrayView token) {
     return token.size() >= 32 && token.size() <= 128 &&
            std::ranges::all_of(token, [](char character) { return character >= '!' && character <= '~'; });
 }
-bool equal_digest(const QByteArray &actual, const QByteArray &expected) {
-    if (actual.size() != verifier_bytes || expected.size() != verifier_bytes)
-        return false;
-    unsigned int difference{};
-    for (qsizetype index = 0; index < verifier_bytes; ++index) {
-        const auto left = static_cast<unsigned int>(static_cast<unsigned char>(actual[index]));
-        const auto right = static_cast<unsigned int>(static_cast<unsigned char>(expected[index]));
-        difference |= left ^ right;
-    }
-    return difference == 0;
-}
-bool authenticated(const httplib::Request &request, const QByteArray &verifier) {
+std::string bearer_digest(const httplib::Request &request) {
     const auto authorization = request.get_header_value("Authorization");
     const auto value = bytes(authorization);
     if (request.get_header_value_count("Authorization") != 1 || value.size() <= 7 ||
         value.first(7).compare("Bearer ", Qt::CaseInsensitive) != 0)
-        return false;
+        return {};
     const auto token = value.sliced(7);
-    return valid_token(token) &&
-           equal_digest(QCryptographicHash::hash(token, QCryptographicHash::Sha256), verifier);
+    return valid_token(token)
+               ? QCryptographicHash::hash(token, QCryptographicHash::Sha256).toHex().toStdString()
+               : std::string{};
 }
 bool acceptable_item(const QByteArray &value, QByteArrayView expected) {
     const auto fields = value.split(';');
@@ -105,6 +96,7 @@ Handler deny(httplib::Response &response, int status) {
 struct HostPolicy {
     std::string port_suffix;
     std::vector<std::string> network_hosts;
+    bool anonymous{};
 };
 
 bool valid_host(const httplib::Request &request, const HostPolicy &policy) {
@@ -116,26 +108,6 @@ bool valid_host(const httplib::Request &request, const HostPolicy &policy) {
     return std::ranges::find(policy.network_hosts, request.local_addr) != policy.network_hosts.end() &&
            host == request.local_addr + policy.port_suffix;
 }
-Handler authorize_request(const httplib::Request &request, httplib::Response &response,
-                          const QByteArray &verifier, const HostPolicy &policy) {
-    response.set_header("Cache-Control", "no-store");
-    if (request.has_header("Origin") || !valid_host(request, policy))
-        return deny(response, 403);
-    if (request.target != endpoint)
-        return deny(response, 404);
-    if (!authenticated(request, verifier)) {
-        response.set_header("WWW-Authenticate", "Bearer realm=\"RedmiBook Manager\"");
-        return deny(response, 401);
-    }
-    if (request.method != "POST") {
-        response.set_header("Allow", "POST");
-        return deny(response, 405);
-    }
-    if (!json_content_type(request))
-        return deny(response, 415);
-    return acceptable(request) ? Handler::Unhandled : deny(response, 406);
-}
-
 struct ReplyResult {
     int status{504};
     std::optional<QJsonObject> body;
@@ -181,18 +153,24 @@ ReplyResult Pending::wait() {
 
 class Forwarder final {
   public:
-    explicit Forwarder(McpDispatcher &dispatcher) : dispatcher_(&dispatcher) {}
-    bool post(QByteArray body, const std::shared_ptr<Pending> &pending);
+    Forwarder(McpDispatcher &dispatcher, app::Service &service)
+        : dispatcher_(&dispatcher), service_(service) {}
+    bool enabled(const app::Caller &caller) const;
+    bool post(QByteArray body, const std::shared_ptr<Pending> &pending, app::Caller caller);
     void close();
 
   private:
-    std::mutex mutex_;
-    // Owner closes and clears this pointer on the event thread before the
-    // dispatcher is destroyed. The mutex protects cross-thread invokeMethod.
+    mutable std::mutex mutex_;
+    // Closing on the event thread excludes HTTP access to both runtime dependencies.
     McpDispatcher *dispatcher_;
+    app::Service &service_;
     std::vector<std::weak_ptr<Pending>> pending_;
 };
-bool Forwarder::post(QByteArray body, const std::shared_ptr<Pending> &pending) {
+bool Forwarder::enabled(const app::Caller &caller) const {
+    const std::lock_guard lock(mutex_);
+    return dispatcher_ && service_.access(caller).enabled;
+}
+bool Forwarder::post(QByteArray body, const std::shared_ptr<Pending> &pending, app::Caller caller) {
     const std::lock_guard lock(mutex_);
     std::erase_if(pending_, [](const auto &item) { return item.expired(); });
     if (!dispatcher_ || pending_.size() >= worker_count)
@@ -200,11 +178,12 @@ bool Forwarder::post(QByteArray body, const std::shared_ptr<Pending> &pending) {
     auto *dispatcher = dispatcher_;
     const auto queued = QMetaObject::invokeMethod(
         dispatcher,
-        [dispatcher, body = std::move(body), pending] {
+        [dispatcher, body = std::move(body), pending, caller = std::move(caller)] {
             if (pending->waiting())
-                dispatcher->handle(body, [pending](std::optional<QJsonObject> frame) {
-                    pending->complete(std::move(frame));
-                });
+                dispatcher->handle(
+                    body,
+                    [pending](std::optional<QJsonObject> frame) { pending->complete(std::move(frame)); },
+                    caller);
         },
         Qt::QueuedConnection);
     if (queued)
@@ -220,13 +199,55 @@ void Forwarder::close() {
     pending_.clear();
 }
 
+bool identify(const httplib::Request &request, httplib::Response &response, const Forwarder &forwarder,
+              bool anonymous) {
+    app::Caller caller{app::Origin::Mcp};
+    if (anonymous) {
+        if (request.remote_addr != "127.0.0.1" || request.has_header("Authorization") ||
+            !forwarder.enabled(caller)) {
+            response.status = 403;
+            return false;
+        }
+    } else {
+        caller.digest = bearer_digest(request);
+        if (caller.digest.empty() || !forwarder.enabled(caller)) {
+            response.set_header("WWW-Authenticate", "Bearer realm=\"RedmiBook Manager\"");
+            response.status = 401;
+            return false;
+        }
+    }
+    response.user_data.set(caller_key, std::move(caller));
+    return true;
+}
+Handler authorize_request(const httplib::Request &request, httplib::Response &response,
+                          const Forwarder &forwarder, const HostPolicy &policy) {
+    response.set_header("Cache-Control", "no-store");
+    if (request.has_header("Origin") || !valid_host(request, policy))
+        return deny(response, 403);
+    if (request.target != endpoint)
+        return deny(response, 404);
+    if (!identify(request, response, forwarder, policy.anonymous))
+        return Handler::Handled;
+    if (request.method != "POST") {
+        response.set_header("Allow", "POST");
+        return deny(response, 405);
+    }
+    if (!json_content_type(request))
+        return deny(response, 415);
+    return acceptable(request) ? Handler::Unhandled : deny(response, 406);
+}
 void post(const httplib::Request &request, httplib::Response &response, Forwarder &forwarder) {
+    const auto *caller = response.user_data.get<app::Caller>(caller_key);
+    if (!caller) {
+        response.status = 403;
+        return;
+    }
     if (!supported_protocol(request)) {
         response.status = 400;
         return;
     }
     const auto pending = std::make_shared<Pending>();
-    if (!forwarder.post(QByteArray::fromStdString(request.body), pending)) {
+    if (!forwarder.post(QByteArray::fromStdString(request.body), pending, *caller)) {
         response.status = 503;
         return;
     }
@@ -236,17 +257,17 @@ void post(const httplib::Request &request, httplib::Response &response, Forwarde
         response.set_content(QJsonDocument(*result.body).toJson(QJsonDocument::Compact).toStdString(),
                              "application/json");
 }
-void configure_listener(httplib::Server &server, const QByteArray &verifier,
-                        const std::shared_ptr<Forwarder> &forwarder, HostPolicy policy) {
+void configure_listener(httplib::Server &server, const std::shared_ptr<Forwarder> &forwarder,
+                        HostPolicy policy) {
     server.new_task_queue = [] { return new httplib::ThreadPool(worker_count, 0, queued_connections); };
     server.set_keep_alive_max_count(1);
     server.set_read_timeout(5, 0);
     server.set_write_timeout(5, 0);
     server.set_payload_max_length(McpDispatcher::maximum_frame_bytes);
-    server.set_pre_routing_handler(
-        [verifier, policy = std::move(policy)](const httplib::Request &request, httplib::Response &response) {
-            return authorize_request(request, response, verifier, policy);
-        });
+    server.set_pre_routing_handler([forwarder, policy = std::move(policy)](const httplib::Request &request,
+                                                                           httplib::Response &response) {
+        return authorize_request(request, response, *forwarder, policy);
+    });
     server.Post(endpoint, [forwarder](const httplib::Request &request, httplib::Response &response) {
         post(request, response, *forwarder);
     });
@@ -287,18 +308,18 @@ bool start_listener(const std::shared_ptr<HttpWorker> &worker) {
 
 struct McpHttpServer::State {
     McpDispatcher &dispatcher;
-    QByteArray verifier;
+    app::Service &service;
     std::shared_ptr<HttpWorker> worker;
     std::shared_ptr<Forwarder> forwarder;
     quint16 port{};
     QString error;
     bool open(std::unique_ptr<httplib::Server> server, quint16 requested,
-              const std::vector<std::string> &hosts);
+              const std::vector<std::string> &hosts, bool anonymous = false);
     bool launch(std::unique_ptr<httplib::Server> server, std::shared_ptr<Forwarder> route, quint16 assigned);
 };
 bool McpHttpServer::State::open(std::unique_ptr<httplib::Server> server, quint16 requested,
-                                const std::vector<std::string> &hosts) {
-    if (!server || !server->is_valid() || verifier.size() != verifier_bytes ||
+                                const std::vector<std::string> &hosts, bool anonymous) {
+    if (!server || !server->is_valid() || (anonymous && !hosts.empty()) ||
         QThread::currentThread() != dispatcher.thread()) {
         error = QStringLiteral("Invalid MCP server configuration");
         return false;
@@ -311,8 +332,8 @@ bool McpHttpServer::State::open(std::unique_ptr<httplib::Server> server, quint16
         return false;
     }
     const auto assigned_port = static_cast<quint16>(assigned);
-    auto route = std::make_shared<Forwarder>(dispatcher);
-    configure_listener(*server, verifier, route, {':' + std::to_string(assigned_port), hosts});
+    auto route = std::make_shared<Forwarder>(dispatcher, service);
+    configure_listener(*server, route, {':' + std::to_string(assigned_port), hosts, anonymous});
     return launch(std::move(server), std::move(route), assigned_port);
 }
 bool McpHttpServer::State::launch(std::unique_ptr<httplib::Server> server, std::shared_ptr<Forwarder> route,
@@ -329,15 +350,14 @@ bool McpHttpServer::State::launch(std::unique_ptr<httplib::Server> server, std::
     error.clear();
     return true;
 }
-McpHttpServer::McpHttpServer(McpDispatcher &dispatcher, QByteArray token_digest, QObject *parent)
-    : QObject(parent),
-      state_(std::make_unique<State>(State{dispatcher, std::move(token_digest), {}, {}, {}, {}})) {}
+McpHttpServer::McpHttpServer(McpDispatcher &dispatcher, app::Service &service, QObject *parent)
+    : QObject(parent), state_(std::make_unique<State>(State{dispatcher, service, {}, {}, {}, {}})) {}
 McpHttpServer::~McpHttpServer() {
     close();
 }
-bool McpHttpServer::listen_local(quint16 port) {
+bool McpHttpServer::listen_local(quint16 port, bool anonymous) {
     close();
-    return state_->open(std::make_unique<httplib::Server>(), port, {});
+    return state_->open(std::make_unique<httplib::Server>(), port, {}, anonymous);
 }
 bool McpHttpServer::listen_lan(quint16 port, const QSslConfiguration &tls,
                                const std::vector<std::string> &hosts) {

@@ -32,6 +32,11 @@ target_link_libraries(manager_remote_mcp PUBLIC manager_remote_codec Qt6::Networ
     PRIVATE manager_mcp_http_backend project_options)
 target_sources(redmibook-session PRIVATE apps/session/remote_runtime.cpp apps/session/remote_tls.cpp
     adapters/remote_control/interface_addresses.cpp)
+if(WIN32)
+    target_sources(redmibook-session PRIVATE adapters/windows/remote_control/home_assistant_discovery.cpp)
+else()
+    target_sources(redmibook-session PRIVATE adapters/linux/remote_control/home_assistant_discovery.cpp)
+endif()
 target_link_libraries(redmibook-session PRIVATE manager_remote_websocket manager_remote_mcp
     manager_remote_gateway manager_remote_native manager_remote_identity)
 target_sources(manager_presentation PRIVATE presentation/home_assistant_settings.cpp)

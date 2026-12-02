@@ -5,12 +5,11 @@
 #include "presentation/presets/presets_model.hpp"
 #include <QApplication>
 #include <QDebug>
-#include <QDesktopServices>
 #include <QKeyEvent>
+#include <QMetaProperty>
 #include <QMouseEvent>
 #include <QQuickItem>
 #include <QQuickWindow>
-#include <QTextBrowser>
 #include <QTimer>
 #include <array>
 
@@ -321,69 +320,301 @@ bool enter_port(QQuickItem &field, int port) {
     QCoreApplication::sendEvent(field.window(), &input);
     return field.property("text").toString() == QString::number(port);
 }
-bool check_mcp_port_draft(QQuickItem &page, presentation::ManagerModel &model) {
+bool apply_remote_port(QQuickItem &page, const presentation::ManagerModel &model, int next, bool mcp) {
+    const auto prefix = mcp ? QStringLiteral("mcp") : QStringLiteral("homeAssistant");
+    auto *port = find_item(&page, prefix + QStringLiteral("Port"));
+    auto *apply = find_item(&page, prefix + QStringLiteral("Apply"));
+    const auto saved = [&model, mcp] {
+        return (mcp ? model.mcp() : model.homeAssistant()).value("port").toInt();
+    };
+    const int original = saved();
+    return port && apply && port->isVisible() && !apply->isVisible() &&
+           port->property("text").toInt() == original && enter_port(*port, next) && saved() == original &&
+           apply->isVisible() && apply->isEnabled() && QMetaObject::invokeMethod(apply, "click") &&
+           saved() == next && !apply->isVisible();
+}
+bool select_integration(QQuickItem &window, const QString &navigationName) {
+    auto *link = find_item(&window, navigationName);
+    return link && link->isVisible() && QMetaObject::invokeMethod(link, "click") &&
+           link->property("highlighted").toBool();
+}
+bool check_integration_navigation(QQuickItem &window) {
+    const auto *hotkeys = find_item(&window, QStringLiteral("navigation2"));
+    const auto *mcp = find_item(&window, QStringLiteral("navigation7"));
+    const auto *home = find_item(&window, QStringLiteral("navigation8"));
+    const auto *settings = find_item(&window, QStringLiteral("navigation4"));
+    return hotkeys && mcp && home && settings && hotkeys->y() < mcp->y() && mcp->y() < home->y() &&
+           home->y() < settings->y() && !find_item(&window, QStringLiteral("mcpEnabled")) &&
+           !find_item(&window, QStringLiteral("homeAssistantEnabled"));
+}
+bool check_mcp_port_controls(QQuickItem &page, const presentation::ManagerModel &model) {
     auto *toggle = find_item(&page, QStringLiteral("mcpEnabled"));
     auto *port = find_item(&page, QStringLiteral("mcpPort"));
-    auto *apply = find_item(&page, QStringLiteral("mcpApply"));
-    if (!toggle || !port || !apply || port->isVisible() || apply->isVisible())
+    if (!toggle || !port || port->isVisible() || !QMetaObject::invokeMethod(toggle, "click"))
         return false;
-    if (!QMetaObject::invokeMethod(toggle, "click") || !port->isVisible() || !apply->isVisible() ||
-        apply->isEnabled())
-        return false;
-    const auto saved = [&model] { return model.mcp().value("port").toInt(); };
-    const int original = saved();
+    const int original = model.mcp().value("port").toInt();
     const int updated = original == 65535 ? original - 1 : original + 1;
-    if (!enter_port(*port, updated) || saved() != original || !apply->isEnabled() ||
-        !QMetaObject::invokeMethod(apply, "click") || saved() != updated || apply->isEnabled())
+    if (!apply_remote_port(page, model, updated, true))
         return false;
-    if (!enter_port(*port, original) || !QMetaObject::invokeMethod(toggle, "click") || port->isVisible() ||
-        apply->isVisible() || saved() != updated)
+    return enter_port(*port, original) && QMetaObject::invokeMethod(toggle, "click") && !port->isVisible() &&
+           model.mcp().value("port").toInt() == updated && QMetaObject::invokeMethod(toggle, "click") &&
+           apply_remote_port(page, model, original, true);
+}
+bool check_mcp_options_order(QQuickItem &page) {
+    const auto *port = find_item(&page, QStringLiteral("mcpPort"));
+    const auto *apply = find_item(&page, QStringLiteral("mcpApply"));
+    const auto *lan = find_item(&page, QStringLiteral("mcpLanAccess"));
+    const auto *mode = find_item(&page, QStringLiteral("mcpAuthentication"));
+    const auto *clients = find_item(&page, QStringLiteral("mcpTokenSettings"));
+    const auto top = [&page](const QQuickItem *item) { return item->mapToItem(&page, QPointF{}).y(); };
+    return port && apply && port->parentItem() == apply->parentItem() && lan && mode && clients &&
+           top(port) < top(lan) && top(lan) < top(mode) && top(mode) < top(clients);
+}
+bool check_mcp_port_draft(QQuickItem &window, const presentation::ManagerModel &model) {
+    if (!select_integration(window, QStringLiteral("navigation7")))
         return false;
-    return QMetaObject::invokeMethod(toggle, "click") && port->property("text").toInt() == updated &&
-           !apply->isEnabled() && enter_port(*port, original) && QMetaObject::invokeMethod(apply, "click") &&
-           saved() == original;
+    auto *details = find_item(&window, QStringLiteral("mcpConfiguration"));
+    return details && details->isVisible() && check_mcp_port_controls(*details, model);
+}
+
+void remove_popup_animation(QObject *popup) {
+    if (!popup)
+        return;
+    for (const auto *name : {"enter", "exit"}) {
+        const auto *meta = popup->metaObject();
+        const auto property = meta->property(meta->indexOfProperty(name));
+        if (property.isValid())
+            property.write(popup, QVariant(property.metaType()));
+    }
+}
+bool check_mcp_token_editor(QQuickWindow &window, const presentation::ManagerModel &model) {
+    auto *tokens = find_item(window.contentItem(), QStringLiteral("mcpTokenSettings"));
+    if (!tokens)
+        return false;
+    auto *add = find_item(window.contentItem(), QStringLiteral("addMcpToken"));
+    auto *dialog = tokens->findChild<QObject *>(QStringLiteral("mcpTokenDialog"));
+    remove_popup_animation(dialog);
+    if (!add || !dialog || !QMetaObject::invokeMethod(add, "click") ||
+        !dialog->property("visible").toBool()) {
+        qWarning() << "MCP add dialog did not open" << add << dialog;
+        return false;
+    }
+    auto *name = dialog->findChild<QObject *>(QStringLiteral("mcpTokenName"));
+    auto *save = dialog->findChild<QObject *>(QStringLiteral("mcpTokenSave"));
+    if (!name || !save || !name->setProperty("text", QStringLiteral("Test client")) ||
+        !QMetaObject::invokeMethod(save, "click")) {
+        qWarning() << "MCP add dialog could not submit its name" << name << save;
+        return false;
+    }
+    const auto clients = model.mcp().value("tokens").toList();
+    const auto client = clients.value(0).toMap();
+    return clients.size() == 1 && client.value("name") == QStringLiteral("Test client") &&
+           client.value("read").toBool() && client.value("allow_lock").toBool() &&
+           !client.value("allow_shutdown").toBool() && !client.contains("digest") &&
+           client.value("device_permissions").toInt() ==
+               application::remote_control::default_mcp_token_access().effective_device_permissions() &&
+           !dialog->property("opened").toBool();
+}
+
+bool check_mcp_permissions_dialog(QQuickWindow &window, const presentation::ManagerModel &model,
+                                  const QString &path) {
+    using application::remote_control::device_permission;
+    using application::remote_control::Grant;
+    auto *tokens = find_item(window.contentItem(), QStringLiteral("mcpTokenSettings"));
+    auto *trigger = tokens ? find_item(tokens, QStringLiteral("mcpTokenManage")) : nullptr;
+    auto *dialog = tokens ? tokens->findChild<QObject *>(QStringLiteral("mcpManagementDialog")) : nullptr;
+    remove_popup_animation(dialog);
+    if (!trigger || !dialog || dialog->property("visible").toBool() ||
+        !QMetaObject::invokeMethod(trigger, "click") || !dialog->property("visible").toBool())
+        return false;
+    auto *body = dialog->property("contentItem").value<QQuickItem *>();
+    auto *volume = body ? find_item(body, QStringLiteral("remoteAllowVolume")) : nullptr;
+    auto *name = body ? find_item(body, QStringLiteral("remoteConnectionName")) : nullptr;
+    auto *save = dialog->findChild<QObject *>(QStringLiteral("remotePermissionsSave"));
+    if (!volume || !volume->isVisible() || !save || !name || !name->isVisible() ||
+        !volume->property("checked").toBool())
+        return false;
+    const auto client = [&model] { return model.mcp().value("tokens").toList().value(0).toMap(); };
+    const auto original = client().value("device_permissions").toInt();
+    return QMetaObject::invokeMethod(volume, "click") &&
+           client().value("device_permissions").toInt() == original &&
+           QMetaObject::invokeMethod(dialog, "reject") && QMetaObject::invokeMethod(trigger, "click") &&
+           volume->property("checked").toBool() && QMetaObject::invokeMethod(volume, "click") &&
+           window.grabWindow().save(path + QStringLiteral(".mcp-permissions.png")) &&
+           QMetaObject::invokeMethod(save, "click") && !dialog->property("opened").toBool() &&
+           client().value("device_permissions").toInt() == (original & ~device_permission(Grant::Volume)) &&
+           client().value("name").toString() == QStringLiteral("Test client") &&
+           client().value("read").toBool();
+}
+bool stage_port_and_enable_lan(QQuickItem &page, const presentation::ManagerModel &model) {
+    auto *port = find_item(&page, QStringLiteral("mcpPort"));
+    auto *lan = find_item(&page, QStringLiteral("mcpLanAccess"));
+    auto *apply = find_item(&page, QStringLiteral("mcpApply"));
+    const auto original = model.mcp().value("port").toInt();
+    const auto updated = original == 65535 ? original - 1 : original + 1;
+    return port && lan && apply && enter_port(*port, updated) && apply->isEnabled() &&
+           QMetaObject::invokeMethod(lan, "click") && model.mcp().value("lan").toBool() &&
+           QMetaObject::invokeMethod(lan, "click") && !model.mcp().value("lan").toBool() &&
+           QMetaObject::invokeMethod(lan, "click") && model.mcp().value("lan").toBool() &&
+           model.mcp().value("port").toInt() == original && port->property("text").toInt() == updated &&
+           apply->isEnabled();
+}
+bool choose_mcp_authentication(QQuickItem &mode, QObject &dialog, int index) {
+    const auto active_index = mode.property("currentIndex").toInt();
+    return mode.setProperty("currentIndex", index) &&
+           QMetaObject::invokeMethod(&mode, "activated", Q_ARG(int, index)) &&
+           dialog.property("visible").toBool() && mode.property("currentIndex").toInt() == active_index;
+}
+bool check_mcp_authentication_confirmation(QQuickItem &page, const presentation::ManagerModel &model) {
+    auto *mode = find_item(&page, QStringLiteral("mcpAuthentication"));
+    auto *dialog = page.findChild<QObject *>(QStringLiteral("mcpAuthenticationConfirmation"));
+    remove_popup_animation(dialog);
+    const auto *add = find_item(&page, QStringLiteral("addMcpToken"));
+    if (!mode || !dialog || !choose_mcp_authentication(*mode, *dialog, 1) ||
+        !QMetaObject::invokeMethod(dialog, "reject") || model.mcp().value("anonymous").toBool())
+        return false;
+    if (!choose_mcp_authentication(*mode, *dialog, 1) || !QMetaObject::invokeMethod(dialog, "accept") ||
+        !model.mcp().value("anonymous").toBool() || model.mcp().value("lan").toBool() ||
+        (add && add->isVisible()))
+        return false;
+    return choose_mcp_authentication(*mode, *dialog, 0) && QMetaObject::invokeMethod(dialog, "accept") &&
+           !model.mcp().value("anonymous").toBool() && model.mcp().value("tokens").toList().size() == 1;
+}
+bool check_mcp_independent_changes(QQuickItem &window, const presentation::ManagerModel &model) {
+    auto *page = find_item(&window, QStringLiteral("mcpConfiguration"));
+    const auto original = model.mcp().value("port").toInt();
+    if (!page || !stage_port_and_enable_lan(*page, model) ||
+        !check_mcp_authentication_confirmation(*page, model))
+        return false;
+    auto *port = find_item(page, QStringLiteral("mcpPort"));
+    auto *apply = find_item(page, QStringLiteral("mcpApply"));
+    return port && apply && apply->isEnabled() && model.mcp().value("port").toInt() == original &&
+           enter_port(*port, original) && !apply->isVisible();
 }
 bool check_addresses_dialog(QQuickWindow &window) {
-    auto *trigger = find_item(window.contentItem(), QStringLiteral("mcpAddresses"));
-    auto *dialog = window.findChild<QObject *>(QStringLiteral("mcpAddressDialog"));
+    auto *page = find_item(window.contentItem(), QStringLiteral("mcpConfiguration"));
+    if (!page)
+        return false;
+    auto *trigger = find_item(page, QStringLiteral("mcpAddresses"));
+    auto *dialog = page->findChild<QObject *>(QStringLiteral("mcpAddressDialog"));
+    remove_popup_animation(dialog);
     if (!trigger || !dialog || !trigger->isVisible() || !QMetaObject::invokeMethod(trigger, "click"))
         return false;
     return dialog->property("visible").toBool() && QMetaObject::invokeMethod(dialog, "close");
 }
-class BrowserDispatchFixture final : public QTextBrowser {
-  protected:
-    QVariant loadResource(int, const QUrl &) override {
-        return QStringLiteral("<html></html>");
+
+bool check_mcp_connection_dialogs(QQuickWindow &window, const presentation::ManagerModel &model) {
+    if (!check_addresses_dialog(window)) {
+        qWarning("MCP address dialog failed.");
+        return false;
     }
-};
-bool check_home_assistant_browser_dispatch(presentation::ManagerModel &model) {
-    BrowserDispatchFixture browser;
-    QDesktopServices::setUrlHandler(QStringLiteral("http"), &browser, "setSource");
-    const bool opened = model.openHomeAssistant(QStringLiteral("ha.example:8123"));
-    QDesktopServices::unsetUrlHandler(QStringLiteral("http"));
-    const QUrl target(
-        QStringLiteral("http://ha.example:8123/config/integrations/dashboard/add?domain=redmibook_manager"));
-    return opened && browser.source() == target &&
-           model.homeAssistant().value("server").toString() == QStringLiteral("http://ha.example:8123");
+    if (!check_mcp_token_editor(window, model)) {
+        qWarning("MCP connection dialog failed.");
+        return false;
+    }
+    return true;
 }
-bool set_up_local_mcp_preview(QQuickWindow &window, presentation::ManagerModel &model) {
-    auto *scroll = find_item(window.contentItem(), QStringLiteral("settingsScroll"));
-    if (!scroll)
+bool check_home_assistant_pairing(QQuickItem &page) {
+    auto *trigger = find_item(&page, QStringLiteral("homeAssistantPairing"));
+    auto *dialog = page.findChild<QObject *>(QStringLiteral("homeAssistantPairingDialog"));
+    remove_popup_animation(dialog);
+    if (!trigger || !dialog || dialog->property("visible").toBool() ||
+        !QMetaObject::invokeMethod(trigger, "click") || !dialog->property("visible").toBool())
         return false;
-    auto *content = scroll->property("contentItem").value<QObject *>();
-    if (content) {
-        QTimer::singleShot(75, content, [content] {
-            content->setProperty("contentY", content->property("contentHeight").toReal() -
-                                                 content->property("height").toReal());
-        });
+    const auto *generate = dialog->findChild<QObject *>(QStringLiteral("homeAssistantGenerateCode"));
+    const auto *copy = dialog->findChild<QObject *>(QStringLiteral("homeAssistantCopyCode"));
+    return generate && copy && generate->property("visible").toBool() &&
+           !copy->property("visible").toBool() && QMetaObject::invokeMethod(dialog, "close");
+}
+bool check_shutdown_confirmation(QQuickItem &body, QObject &dialog) {
+    auto *shutdown = find_item(&body, QStringLiteral("remoteAllowShutdown"));
+    auto *confirm = dialog.findChild<QObject *>(QStringLiteral("remotePermissionsSave"));
+    auto *back = dialog.findChild<QObject *>(QStringLiteral("remotePermissionsCancel"));
+    const auto confirming = [&dialog] { return dialog.property("confirmingShutdown").toBool(); };
+    return shutdown && confirm && back && QMetaObject::invokeMethod(shutdown, "click") && confirming() &&
+           !shutdown->property("checked").toBool() && QMetaObject::invokeMethod(back, "click") &&
+           !confirming() && !shutdown->property("checked").toBool() &&
+           QMetaObject::invokeMethod(shutdown, "click") && QMetaObject::invokeMethod(confirm, "click") &&
+           shutdown->property("checked").toBool() && QMetaObject::invokeMethod(shutdown, "click") &&
+           !shutdown->property("checked").toBool();
+}
+bool check_home_assistant_permissions(QQuickItem &page, const presentation::ManagerModel &model,
+                                      const QString &path) {
+    using application::remote_control::device_permission;
+    using application::remote_control::Grant;
+    auto *trigger = find_item(&page, QStringLiteral("homeAssistantManage"));
+    auto *dialog = page.findChild<QObject *>(QStringLiteral("homeAssistantPermissionsDialog"));
+    remove_popup_animation(dialog);
+    auto *port = find_item(&page, QStringLiteral("homeAssistantPort"));
+    auto *apply = find_item(&page, QStringLiteral("homeAssistantApply"));
+    const auto saved_port = model.homeAssistant().value("port").toInt();
+    const auto draft_port = saved_port > 65533 ? saved_port - 2 : saved_port + 2;
+    if (!trigger || !dialog || !port || !apply || !enter_port(*port, draft_port) || !apply->isVisible() ||
+        !QMetaObject::invokeMethod(trigger, "click") || !dialog->property("visible").toBool())
+        return false;
+    auto *body = dialog->property("contentItem").value<QQuickItem *>();
+    auto *volume = body ? find_item(body, QStringLiteral("remoteAllowVolume")) : nullptr;
+    auto *media = body ? find_item(body, QStringLiteral("remoteAllowMedia")) : nullptr;
+    auto *save = dialog->findChild<QObject *>(QStringLiteral("remotePermissionsSave"));
+    const auto permissions = [&model] { return model.homeAssistant().value("device_permissions").toInt(); };
+    const int original = permissions();
+    return volume && media && save && check_shutdown_confirmation(*body, *dialog) &&
+           volume->property("checked").toBool() && media->property("checked").toBool() &&
+           page.window()->grabWindow().save(path + QStringLiteral(".home-assistant-permissions.png")) &&
+           QMetaObject::invokeMethod(volume, "click") && permissions() == original &&
+           QMetaObject::invokeMethod(save, "click") && !dialog->property("opened").toBool() &&
+           permissions() == (original & ~device_permission(Grant::Volume)) &&
+           model.homeAssistant().value("port").toInt() == saved_port &&
+           port->property("text").toInt() == draft_port && apply->isVisible() &&
+           QMetaObject::invokeMethod(trigger, "click") && media->property("checked").toBool() &&
+           QMetaObject::invokeMethod(volume, "click") && QMetaObject::invokeMethod(save, "click") &&
+           permissions() == original && enter_port(*port, saved_port) && !apply->isVisible();
+}
+bool check_home_assistant_page(QQuickItem &window, presentation::ManagerModel &model, const QString &path) {
+    if (!select_integration(window, QStringLiteral("navigation8")))
+        return false;
+    auto *page = find_item(&window, QStringLiteral("homeAssistantConfiguration"));
+    if (!page || !page->isVisible())
+        return false;
+    auto *toggle = find_item(page, QStringLiteral("homeAssistantEnabled"));
+    auto *port = find_item(page, QStringLiteral("homeAssistantPort"));
+    auto *hint = find_item(page, QStringLiteral("homeAssistantDiscoveryHint"));
+    const auto original = model.homeAssistant().value("port").toInt();
+    const int updated = original > 65533 ? original - 2 : original + 2;
+    return toggle && port && hint && !port->isVisible() && !hint->isVisible() &&
+           QMetaObject::invokeMethod(toggle, "click") && port->isVisible() && hint->isVisible() &&
+           window.window()->grabWindow().save(path + QStringLiteral(".home-assistant.png")) &&
+           model.mcp().value("enabled").toBool() && model.homeAssistant().value("allow_lock").toBool() &&
+           !model.homeAssistant().value("allow_shutdown").toBool() &&
+           apply_remote_port(*page, model, updated, false) &&
+           apply_remote_port(*page, model, original, false) &&
+           check_home_assistant_permissions(*page, model, path) && page->property("pairingActive").toBool() &&
+           check_home_assistant_pairing(*page) && QMetaObject::invokeMethod(toggle, "click") &&
+           !page->property("pairingActive").toBool() && !port->isVisible() && !hint->isVisible() &&
+           select_integration(window, QStringLiteral("navigation7"));
+}
+bool set_up_local_mcp_preview(QQuickWindow &window, presentation::ManagerModel &model, const QString &path) {
+    if (!check_integration_navigation(*window.contentItem()) ||
+        !check_mcp_port_draft(*window.contentItem(), model)) {
+        qWarning("Integration navigation or MCP port draft failed.");
+        return false;
     }
-    if (!check_mcp_port_draft(*window.contentItem(), model))
+    if (!check_mcp_connection_dialogs(window, model))
         return false;
-    auto *ha_port = find_item(window.contentItem(), QStringLiteral("homeAssistantPort"));
-    auto *ha_addresses = find_item(window.contentItem(), QStringLiteral("homeAssistantAddresses"));
-    return ha_port && !ha_port->isVisible() && ha_addresses && !ha_addresses->isVisible() &&
-           model.mcp().value("enabled").toBool() && check_addresses_dialog(window) &&
-           check_home_assistant_browser_dispatch(model);
+    if (!check_mcp_permissions_dialog(window, model, path)) {
+        qWarning("MCP permissions dialog failed.");
+        return false;
+    }
+    if (!check_mcp_independent_changes(*window.contentItem(), model)) {
+        qWarning("Independent MCP port, network and authentication changes failed.");
+        return false;
+    }
+    return check_home_assistant_page(*window.contentItem(), model, path);
+}
+bool save_mcp_settings_preview(QQmlApplicationEngine &engine, const QString &path) {
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+    auto *mcp = window ? find_item(window->contentItem(), QStringLiteral("mcpConfiguration")) : nullptr;
+    return mcp && check_mcp_options_order(*mcp) && save_screenshot(engine, path);
 }
 void preview_indicators(QQmlApplicationEngine &engine, presentation::ManagerModel &model,
                         const QString &path) {
@@ -392,18 +623,26 @@ void preview_indicators(QQmlApplicationEngine &engine, presentation::ManagerMode
         return;
     }
     auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
-    if (!window || !set_up_local_mcp_preview(*window, model)) {
-        qWarning("Inline MCP port draft workflow failed in the isolated preference fixture.");
+    if (!window || !set_up_local_mcp_preview(*window, model, path)) {
+        qWarning("MCP settings workflow failed in the isolated preference fixture.");
         QCoreApplication::exit(1);
         return;
     }
     QTimer::singleShot(150, &engine, [&engine, &model, path] {
-        if (!save_screenshot(engine, path + QStringLiteral(".indicator.png"))) {
+        if (!save_mcp_settings_preview(engine, path + QStringLiteral(".indicator.png"))) {
+            qWarning("Could not verify the MCP settings layout.");
             QCoreApplication::exit(1);
             return;
         }
+        qInfo("MCP and Home Assistant settings workflow passed.");
         preview_about(engine, model, path);
     });
+}
+void end_tooltip_preview(QQuickWindow &window) {
+    const QPointF corner{};
+    QMouseEvent move(QEvent::MouseMove, corner, window.mapToGlobal(corner.toPoint()), Qt::NoButton,
+                     Qt::NoButton, Qt::NoModifier);
+    QCoreApplication::sendEvent(&window, &move);
 }
 void preview_fixed_shortcut(QQmlApplicationEngine &engine, presentation::ManagerModel &model,
                             const QString &path) {
@@ -418,10 +657,12 @@ void preview_fixed_shortcut(QQmlApplicationEngine &engine, presentation::Manager
                       Qt::NoButton, Qt::NoModifier);
     // Synthetic event stays inside this isolated QQuickWindow; never move the desktop pointer.
     QCoreApplication::sendEvent(window, &hover);
-    QTimer::singleShot(250, &engine, [&engine, &model, path] {
+    QTimer::singleShot(250, &engine, [&engine, &model, path, window] {
         save_screenshot(engine, path.isEmpty() ? QString{} : path + QStringLiteral(".hotkeys-tooltip.png"));
+        end_tooltip_preview(*window);
         engine.rootObjects().first()->setProperty("page", 4);
-        preview_indicators(engine, model, path);
+        QTimer::singleShot(150, &engine,
+                           [&engine, &model, path] { preview_indicators(engine, model, path); });
     });
 }
 

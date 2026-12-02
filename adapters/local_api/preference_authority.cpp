@@ -37,10 +37,20 @@ void PreferenceAuthority::claim() {
         ownership_.unlock();
         return;
     }
+    server_->observe_home_assistant_pairing(pairing_changed_);
     store_->observe([this] { server_->broadcast(); });
     if (starter_catalog_)
         starter_watcher_.setFuture(QtConcurrent::run(starter_catalog_));
     client_.reconnect();
+}
+void PreferenceAuthority::observe_home_assistant_pairing(std::function<void()> changed) {
+    pairing_changed_ = std::move(changed);
+    if (server_)
+        server_->observe_home_assistant_pairing(pairing_changed_);
+}
+application::remote_control::HomeAssistantSettings PreferenceAuthority::home_assistant_settings() const {
+    const auto settings = store_ ? store_->read() : std::nullopt;
+    return settings ? settings->home_assistant : application::remote_control::HomeAssistantSettings{};
 }
 PreferenceAuthority::~PreferenceAuthority() {
     client_.on_connection_failure({});

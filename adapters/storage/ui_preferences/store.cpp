@@ -90,11 +90,10 @@ application::UiPreferences decode(const QJsonObject &object) {
         .tray_presets = decode_presets(ui.value("trayPresets"))
                             .value_or(std::vector<application::presets::Preset>{{"invalid", {}, true, {}}}),
         .home_assistant = decode_remote_connection(ui.value("homeAssistant").toObject(), true)
-                              .value_or(application::remote_control::HomeAssistantSettings{}),
+                              .value_or(application::remote_control::default_home_assistant_settings()),
         .mcp = decode_remote_connection(ui.value("mcp").toObject(), false)
                    .value_or(application::remote_control::ConnectionSettings{
-                       .port = application::remote_control::mcp_port}),
-        .home_assistant_url = ui.value("homeAssistantUrl").toString().toStdString()};
+                       .port = application::remote_control::mcp_port})};
 }
 
 std::optional<QJsonValue> encode_integer(const QString &text, bool (*accept)(int)) {
@@ -239,6 +238,15 @@ bool UiPreferenceStore::update(std::string_view key, std::string_view value) {
     object->insert(QStringLiteral("schema"), 1);
     object->insert(QStringLiteral("revision"), object->value(QStringLiteral("revision")).toInteger() + 1);
     return commit_object(*object);
+}
+bool UiPreferenceStore::update_home_assistant_verifier(const QByteArray &digest) {
+    if (!authority_ || !memory_ || digest.size() != 32)
+        return false;
+    auto settings = memory_->value("ui").toObject().value("homeAssistant").toObject();
+    if (!settings.value("enabled").toBool())
+        return false;
+    settings.insert("token_digest", QString::fromLatin1(digest.toHex()));
+    return update("homeAssistant", QJsonDocument(settings).toJson(QJsonDocument::Compact).toStdString());
 }
 
 bool UiPreferenceStore::reset_defaults() {

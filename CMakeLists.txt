@@ -342,7 +342,10 @@ qt_add_qml_module(manager_presentation
         presentation/qml/LazyPage.qml presentation/qml/ErrorDialog.qml
         presentation/qml/MonitorPicker.qml presentation/qml/Surface.qml presentation/qml/ModalDialog.qml presentation/qml/ChoiceBox.qml presentation/qml/NeutralCheckBox.qml presentation/qml/RefreshRateButtons.qml presentation/qml/AppPalette.qml presentation/qml/LicenseDialog.qml presentation/qml/pages/AboutPage.qml
         presentation/qml/pages/TrayPage.qml presentation/qml/pages/TraySettings.qml presentation/qml/pages/SettingsPage.qml
-        presentation/qml/pages/HomeAssistantSettings.qml presentation/qml/pages/UnsupportedPage.qml presentation/qml/pages/HardwarePage.qml
+        presentation/qml/pages/RemoteIntegrationPage.qml presentation/qml/pages/McpTokenSettings.qml
+        presentation/qml/ConfirmChoiceBox.qml presentation/qml/RemotePermissions.qml
+        presentation/qml/ChangeDialog.qml presentation/qml/RemoteConnectionRow.qml presentation/qml/RemotePermissionDialog.qml
+        presentation/qml/pages/UnsupportedPage.qml presentation/qml/pages/HardwarePage.qml
         presentation/qml/pages/BatteryPage.qml presentation/qml/pages/HotkeysPage.qml presentation/qml/pages/DevicePage.qml presentation/qml/pages/NfcCard.qml
         presentation/qml/pages/NfcRecordManager.qml presentation/qml/pages/NfcRecordsDialog.qml
         presentation/qml/pages/NfcDraftList.qml presentation/qml/pages/NfcRecordDialog.qml

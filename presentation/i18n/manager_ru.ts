@@ -604,10 +604,10 @@ Copyright (c) 2026 Koba Production
 </context>
     <context>
         <name>manager::presentation::ManagerModel</name>
+        <message><source>Legacy connection</source><translation>Прежнее подключение</translation></message>
+        <message><source>Enter a valid connection name and check the connection limit.</source><translation>Укажите допустимое имя подключения. Можно создать до 32 подключений.</translation></message>
         <message><source>Settings have changed. Try again.</source><translation>Настройки изменились. Повторите попытку.</translation></message>
         <message><source>Select a valid port. Enabled connections require different ports.</source><translation>Укажите допустимый порт. Для включённых подключений нужны разные порты.</translation></message>
-        <message><source>Enter the address of your Home Assistant server.</source><translation>Введите адрес вашего сервера Home Assistant.</translation></message>
-        <message><source>Could not open Home Assistant in the browser.</source><translation>Не удалось открыть Home Assistant в браузере.</translation></message>
         <message><source>Could not reset preferences.</source><translation>Не удалось сбросить настройки.</translation></message>
         <message>
             <source>Could not save preferences.</source>
@@ -1494,6 +1494,8 @@ Tray: %3 (%4)</source>
 </context>
 <context>
         <name>ManagerContent</name>
+        <message><source>MCP</source><translation>MCP</translation></message>
+        <message><source>Home Assistant</source><translation>Home Assistant</translation></message>
         <message>
             <source>Device controls</source>
             <translation>Устройства</translation>
@@ -1949,18 +1951,28 @@ Tray: %3 (%4)</source>
         </message>
     </context>
     <context>
-        <name>HomeAssistantSettings</name>
+        <name>RemoteIntegrationPage</name>
+        <message><source>Apply port</source><translation>Применить порт</translation></message>
+        <message><source>Change MCP authentication?</source><translation>Изменить аутентификацию MCP?</translation></message>
+        <message><source>MCP will be available only on this laptop. Local apps will be able to read its state without a token. Device control and network access will be disabled.</source><translation>MCP будет доступен только на этом ноутбуке. Локальные приложения смогут читать его состояние без токена. Управление устройством и доступ из сети будут отключены.</translation></message>
+        <message><source>MCP clients will need a Bearer token. Existing connections without a token will close.</source><translation>Клиентам MCP потребуется Bearer-токен. Подключения без токена будут закрыты.</translation></message>
+        <message><source>Cancel</source><translation>Отмена</translation></message>
+        <message><source>Change</source><translation>Изменить</translation></message>
+        <message><source>Keep this page open while Home Assistant discovers the laptop.</source><translation>Для обнаружения ноутбука в Home Assistant оставьте эту страницу открытой.</translation></message>
+        <message><source>Paste the code in Home Assistant within five minutes. Keep this page open.</source><translation>Вставьте код в Home Assistant в течение пяти минут. Оставьте этот раздел открытым.</translation></message>
+        <message><source>Create a one-time code to pair with Home Assistant.</source><translation>Создайте одноразовый код для подключения к Home Assistant.</translation></message>
+        <message><source>Enable integration</source><translation>Включить интеграцию</translation></message>
+        <message><source>Authentication</source><translation>Аутентификация</translation></message>
+        <message><source>Bearer token</source><translation>Bearer-токен</translation></message>
+        <message><source>No token (local read-only)</source><translation>Без токена (только чтение)</translation></message>
+        <message><source>Any app on this laptop can read its state. Device controls require a token.</source><translation>Любое приложение на этом ноутбуке может читать его состояние. Для управления нужен токен.</translation></message>
         <message><source>Home Assistant</source><translation>Home Assistant</translation></message>
         <message><source>MCP</source><translation>MCP</translation></message>
-        <message><source>Enable Home Assistant</source><translation>Включить Home Assistant</translation></message>
-        <message><source>Enable MCP on the local network</source><translation>Включить MCP в локальной сети</translation></message>
-        <message><source>Enable MCP on this laptop</source><translation>Включить MCP на этом ноутбуке</translation></message>
         <message><source>Port</source><translation>Порт</translation></message>
         <message><source>Apply</source><translation>Применить</translation></message>
         <message><source>Allow access from the local network</source><translation>Разрешить доступ из локальной сети</translation></message>
         <message><source>Local network access</source><translation>Доступ из локальной сети</translation></message>
         <message><source>Access from this laptop only</source><translation>Доступ только с этого ноутбука</translation></message>
-        <message><source>Restrict to this laptop</source><translation>Ограничить доступ этим ноутбуком</translation></message>
         <message><source>Connection addresses</source><translation>Адреса подключения</translation></message>
         <message><source>No active IPv4 addresses</source><translation>Нет активных IPv4-адресов</translation></message>
         <message><source>The listener is not ready</source><translation>Служба ещё не предоставила адреса</translation></message>
@@ -1968,18 +1980,72 @@ Tray: %3 (%4)</source>
         <message><source>This laptop</source><translation>Этот ноутбук</translation></message>
         <message><source>Copy address</source><translation>Скопировать адрес</translation></message>
         <message><source>Copy MCP trust certificate</source><translation>Скопировать сертификат MCP</translation></message>
-        <message><source>Allow reading laptop state</source><translation>Разрешить чтение состояния ноутбука</translation></message>
-        <message><source>Allow device controls</source><translation>Разрешить управление устройством</translation></message>
         <message><source>Allow locking the laptop</source><translation>Разрешить блокировку ноутбука</translation></message>
         <message><source>Allow shutting down the laptop</source><translation>Разрешить выключение ноутбука</translation></message>
-        <message><source>Open in Home Assistant</source><translation>Открыть в Home Assistant</translation></message>
         <message><source>Copy MCP setup</source><translation>Скопировать параметры MCP</translation></message>
         <message><source>Copy pairing code</source><translation>Скопировать код подключения</translation></message>
         <message><source>Pairing code</source><translation>Код подключения</translation></message>
+        <message><source>Connections</source><translation>Подключения</translation></message>
+        <message><source>Add connection</source><translation>Добавить подключение</translation></message>
         <message><source>Replace pairing code</source><translation>Заменить код подключения</translation></message>
-        <message><source>Home Assistant server</source><translation>Адрес сервера Home Assistant</translation></message>
         <message><source>Close</source><translation>Закрыть</translation></message>
-        <message><source>Generate MCP setup</source><translation>Создать параметры MCP</translation></message>
         <message><source>Generate pairing code</source><translation>Создать код подключения</translation></message>
+    </context>
+    <context>
+        <name>RemoteConnectionRow</name>
+        <message><source>Read</source><translation>Чтение</translation></message>
+        <message numerus="yes"><source>%n device permission(s)</source><translation>
+            <numerusform>%n разрешение на управление</numerusform>
+            <numerusform>%n разрешения на управление</numerusform>
+            <numerusform>%n разрешений на управление</numerusform>
+        </translation></message>
+        <message><source>Lock</source><translation>Блокировка</translation></message>
+        <message><source>Shut down</source><translation>Выключение</translation></message>
+        <message><source>No permissions</source><translation>Без прав</translation></message>
+        <message><source>Copy connection setup</source><translation>Скопировать параметры подключения</translation></message>
+        <message><source>Manage</source><translation>Управление</translation></message>
+    </context>
+    <context>
+        <name>McpTokenSettings</name>
+        <message><source>Add connection</source><translation>Добавить подключение</translation></message>
+        <message><source>Connection name</source><translation>Имя подключения</translation></message>
+        <message><source>Add a connection to set its permissions.</source><translation>Добавьте подключение, чтобы настроить его разрешения.</translation></message>
+        <message><source>Replace token</source><translation>Перевыпустить токен</translation></message>
+        <message><source>Revoke</source><translation>Отозвать</translation></message>
+        <message><source>Save</source><translation>Сохранить</translation></message>
+        <message><source>Cancel</source><translation>Отмена</translation></message>
+        <message><source>Revoke this connection?</source><translation>Отозвать это подключение?</translation></message>
+        <message><source>Replace the token?</source><translation>Перевыпустить токен?</translation></message>
+        <message><source>The current token will stop working.</source><translation>Текущий токен перестанет действовать.</translation></message>
+    </context>
+    <context>
+        <name>ChangeDialog</name>
+        <message><source>Cancel</source><translation>Отмена</translation></message>
+        <message><source>Change</source><translation>Изменить</translation></message>
+    </context>
+    <context>
+        <name>RemotePermissionDialog</name>
+        <message><source>Manage connection</source><translation>Управление подключением</translation></message>
+        <message><source>Connection name</source><translation>Имя подключения</translation></message>
+        <message><source>Replace token</source><translation>Перевыпустить токен</translation></message>
+        <message><source>Revoke</source><translation>Отозвать</translation></message>
+        <message><source>Permissions</source><translation>Разрешения</translation></message>
+        <message><source>Save</source><translation>Сохранить</translation></message>
+        <message><source>Cancel</source><translation>Отмена</translation></message>
+        <message><source>Back</source><translation>Назад</translation></message>
+        <message><source>Allow</source><translation>Разрешить</translation></message>
+        <message><source>Allow remote shutdown?</source><translation>Разрешить удалённое выключение?</translation></message>
+        <message><source>This connection will be able to shut down the laptop remotely.</source><translation>Это подключение сможет выключать ноутбук удалённо.</translation></message>
+    </context>
+    <context>
+        <name>RemotePermissions</name>
+        <message><source>Read device state</source><translation>Читать состояние устройства</translation></message>
+        <message><source>Change brightness</source><translation>Изменять яркость</translation></message>
+        <message><source>Change volume and mute</source><translation>Громкость и отключение звука</translation></message>
+        <message><source>Control media playback</source><translation>Управлять воспроизведением</translation></message>
+        <message><source>Change performance profile</source><translation>Менять режим производительности</translation></message>
+        <message><source>Change power scheme</source><translation>Менять схему питания</translation></message>
+        <message><source>Lock the laptop</source><translation>Блокировать ноутбук</translation></message>
+        <message><source>Shut down the laptop</source><translation>Выключать ноутбук</translation></message>
     </context>
 </TS>

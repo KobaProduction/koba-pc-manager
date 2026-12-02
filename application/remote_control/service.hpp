@@ -12,11 +12,12 @@ class Service {
     Service &operator=(const Service &) = delete;
     void set_policy(Policy policy);
     Policy policy() const;
+    Access access(const Caller &caller) const;
     // Cached capability discovery is available to an enabled reader or controller.
-    Capabilities capabilities(Origin origin) const;
-    ReadResult read(Origin origin) const;
-    // Origin comes exclusively from the authenticated inbound transport, never request JSON.
-    void submit(Origin origin, std::string operation_id, Command command, TimePoint deadline,
+    Capabilities capabilities(const Caller &caller) const;
+    ReadResult read(const Caller &caller) const;
+    // The transport identifies the caller independently of request JSON.
+    void submit(const Caller &caller, std::string operation_id, Command command, TimePoint deadline,
                 Completion complete);
     // Runtime timer invokes this at the operation deadline. Timeout never releases running work.
     void expire(TimePoint now);

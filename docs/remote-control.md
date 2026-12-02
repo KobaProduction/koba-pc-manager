@@ -103,19 +103,32 @@ or make telemetry acquisition toggle command busy state.
 
 Both interfaces start disabled. The resident session owns persisted settings and
 validates changes through its preference-command path. Enabling a transport does
-not implicitly authorize every write. Observation, ordinary controls, session lock
-and shutdown have explicit grants; shutdown is a separate grant. Revoking a grant
-immediately removes advertised actions and rejects already queued, unstarted work.
+not implicitly authorize every write. Home Assistant and each named MCP connection
+have separate grants for brightness, volume and mute, media playback, firmware
+profile, OS power scheme, session lock and shutdown. An MCP token also has its own
+read grant. Revoking a grant immediately removes advertised actions and rejects
+already queued, unstarted work. Existing permissions are carried forward when
+loading settings from earlier builds.
 Clients cannot grant themselves more authority through a command parameter.
 
-Manager provides connection and permission settings with live EN/RU translation
-and inherited theme. The summary reflects saved settings. Listener startup errors
-are reported in the session log. Manager stores a token verifier, and the client
-stores the token for its connection. Home Assistant uses TLS with a certificate
-fingerprint supplied out of band. Local MCP accepts loopback HTTP. Its opt-in
-network mode uses HTTPS. Both MCP modes validate Host, Origin and the scoped token.
+MCP and Home Assistant have separate pages in Manager's sidebar. Each page has
+its own enable switch and shows connection settings while the integration is
+enabled. Apply appears beside the port after an edit and commits only that port.
+MCP network scope applies immediately. Both pages open connection management
+from their connection list. Save commits edits for the selected connection.
+New named MCP connections start with the Home Assistant control defaults. Remote
+shutdown requires a separate grant. Existing connections keep their saved access.
+Changing MCP authentication or granting remote shutdown requires confirmation.
+Disabling an integration closes its listener and preserves connection settings.
+Listener startup errors are reported in the session log.
 
-Remote listeners open only when enabled in Manager. Each transport has its own access token and grants. MCP annotations describe read and destructive behavior in addition to the permissions enforced by the resident session. Native lock and shutdown acceptance runs in an isolated environment.
+The daemon stores token verifiers, and clients store their own tokens. Home
+Assistant uses a one-time pairing code and TLS with a certificate fingerprint
+supplied out of band. The daemon issues a separate access token after pairing.
+MCP supports named connections with independently assigned grants
+and a separate local read-only mode. MCP annotations describe read and destructive
+behavior in addition to the permissions enforced by the resident session. Native
+lock and shutdown acceptance runs in an isolated environment.
 
 ## Native Home Assistant integration
 
@@ -124,33 +137,54 @@ qualification and permission rules. Home Assistant owns entity presentation and
 its connection credentials; it does not duplicate hardware logic or install
 Python into the laptop application.
 
-The HA ConfigFlow accepts a host, port and protected credential, validates the
-connection, and obtains a stable device identifier. The connection exposes the
-versioned capability catalog, observed state, correlated commands/results and
+The integration declares the Zeroconf service `_redmibook._tcp.local.`. When the
+Home Assistant page is displayed in Manager and the listener is enabled, the
+session advertises its device ID and port. Windows sends DNS-SD on active Ethernet
+and Wi-Fi links using the respective IPv4 address. Linux uses the local Avahi
+service publisher (`avahi-utils` on Debian). The advertisement
+contains no credential or TLS fingerprint.
+
+On the Home Assistant server, select the laptop under discovered devices and
+enter the code from Manager. The config flow pins the certificate from the code
+before sending the code, and checks the discovered device ID on the pairing route.
+Manual setup accepts an IPv4 address or a hostname resolvable by Home Assistant.
+After the first successful connection, the component registers the MAC of the
+Ethernet or Wi-Fi interface used by the laptop. Home Assistant's DHCP discovery
+can then report a new IPv4 address for an already paired laptop while Manager is
+closed. The config flow keeps the existing entry and credentials and updates its
+address only after verifying the pinned TLS certificate, token and device ID.
+Zeroconf announcements for paired laptops use the same verification path.
+
+The connection exposes the versioned capability catalog, observed state, correlated commands/results and
 change subscriptions. Initial state plus subscription must not lose changes;
 epoch/revision gaps trigger a fresh snapshot. Reconnect restores observations
 without replaying commands. A disconnected/stale device is unavailable.
 Token revocation invalidates the active connection. Use scoped authentication,
 certificate validation and bounded framing/queues; never send a token in a URL.
 
-In Manager, find Home Assistant near the bottom of Settings. Use port 9171 or
-select another port and enable any required lock or shutdown grants. Standard
-device control follows the Home Assistant enable setting. Create and copy the pairing code. The
-resident session owns a stable per-user TLS identity and keeps its private key in
+Open Home Assistant in Manager's sidebar. Use port 9171 or select another port.
+New configurations allow session lock and start with shutdown disabled. Standard
+device control follows the integration switch. Open the pairing code dialog to
+generate and copy a one-time code. The resident session owns a stable per-user
+TLS identity and keeps its private key in
 the user data directory. It shares the public fingerprint through authenticated
-local IPC. The copied code includes the fingerprint and a token whose verifier
-is stored by Manager. Generating a new code replaces the previous token.
+local IPC. The copied code includes the fingerprint and a secret valid for five
+minutes. Leaving the page, minimizing Manager, disabling the integration or
+losing the local preference connection invalidates the pending code and withdraws
+discovery. The session rejects pairing while that page is closed. Successful
+pairing consumes the code and replaces the previous persistent access token.
+The installed Home Assistant integration keeps its access token for normal
+reconnection without opening Manager. An installed legacy credential also works.
 If the laptop firewall blocks incoming connections, allow the configured TCP port
 from the Home Assistant host on the trusted network.
 
 For local development, copy `custom_components/redmibook_manager` into the Home
 Assistant configuration directory under `custom_components` and restart HA. Once
 a compatible revision is published, add the GitHub repository to HACS as a custom
-repository of type Integration. Enter the base URL of the Home Assistant instance
-in Manager. The Open in Home Assistant button remembers that address and opens
-the integration setup on that instance. Enter the laptop host, port and copied pairing code. The
-Home Assistant client verifies the TLS certificate fingerprint before sending
-the token. Existing config entries with a trusted CA keep their original TLS
+repository of type Integration. Update the HACS integration and restart Home
+Assistant before using discovery or new pairing codes. For manual setup, enter the
+laptop host, port and copied pairing code from within Home Assistant. Existing
+config entries with a trusted CA keep their original TLS
 verification until reconfigured. See the [HACS integration format](https://www.hacs.xyz/docs/publish/integration/).
 
 Provide a brightness number; a media player for volume, mute and supported media
@@ -169,11 +203,22 @@ sign-in policy.
 
 ## MCP transport
 
-MCP starts with access scoped to the laptop. Existing MCP settings retain their
-selected scope. The Connection addresses dialog shows the active mode and provides
-an explicit action to enable local network access. Laptop-only mode exposes MCP Streamable HTTP
-at `http://127.0.0.1:9172/mcp`. Network mode uses the same configured port over
-HTTPS. Copy the setup for the IPv4 interface reachable from the client.
+MCP starts with Bearer authentication scoped to the laptop. Existing MCP settings
+retain their selected scope and their token appears as the legacy connection with
+its previous effective permissions. Create one named connection per client. On
+creation or token replacement, use the row's copy action to choose an address
+and copy its MCP configuration. The raw token is available in that Manager
+instance while its verifier still matches. Edit the grants without replacing the
+token. Replacing or revoking a token invalidates that credential immediately
+without restarting the listener.
+
+Laptop-only mode exposes MCP Streamable HTTP at `http://127.0.0.1:9172/mcp`.
+The explicit no-token mode serves only this loopback address and permits status
+reads from local applications. The session denies device commands in this mode.
+Stored named connections become usable again when Bearer authentication is
+restored. Local network access is selected separately in Bearer mode and uses the
+same configured port over HTTPS. Copy the setup for the IPv4 interface reachable
+from the client.
 Copy the public MCP trust certificate and set it as a trusted CA in that client.
 The daemon keeps the authority stable and reissues the listener certificate when
 its IPv4 addresses change. Only addresses covered by the active certificate are
@@ -181,7 +226,7 @@ published for MCP. The client still sends the scoped Authorization bearer token.
 Do not forward the port on the router. If the Windows firewall blocks local access,
 allow the chosen TCP port from the intended clients on the private profile.
 
-Both modes reject browser origins and foreign Host headers. The transport supports
+All modes reject browser origins and foreign Host headers. The transport supports
 stateless JSON and protocol version 2025-11-25. See the [MCP transport specification](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports).
 
 The tool catalog exposes capability/state reads and narrowly named parameterized

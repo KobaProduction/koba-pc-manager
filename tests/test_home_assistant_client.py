@@ -29,6 +29,7 @@ CLIENT = module_from_spec(SPEC)
 sys.modules[SPEC.name] = CLIENT
 SPEC.loader.exec_module(CLIENT)
 TOKEN = "a" * 43
+PAIRING_CODE = "b" * 43
 
 
 def certificate(directory):
@@ -84,8 +85,10 @@ class WssClientTest(unittest.IsolatedAsyncioTestCase):
         self.result = "confirmed"
         self.redirect = False
         self.redirect_received = False
+        self.pair_requests = []
         app = web.Application()
         app.router.add_get("/redmibook/v1", self._serve)
+        app.router.add_get("/redmibook/v1/pair", self._pair)
         app.router.add_get("/unexpected", self._unexpected)
         runner = web.AppRunner(app)
         await runner.setup()
@@ -101,6 +104,21 @@ class WssClientTest(unittest.IsolatedAsyncioTestCase):
         self.redirect_received = True
         return web.Response(status=200)
 
+    async def _pair(self, request):
+        socket = web.WebSocketResponse()
+        await socket.prepare(request)
+        frame = await socket.receive_json()
+        self.pair_requests.append(frame)
+        if frame.get("device_id") != "test-device" or frame.get("code") != PAIRING_CODE:
+            await socket.close(code=WSCloseCode.POLICY_VIOLATION)
+            return socket
+        await socket.send_json({
+            "type": "pair_ok", "protocol": 1, "device_id": "test-device",
+            "name": "RedmiBook", "token": TOKEN,
+        })
+        await socket.close()
+        return socket
+
     async def _serve(self, request):
         if self.redirect:
             raise web.HTTPFound("/unexpected")
@@ -112,7 +130,8 @@ class WssClientTest(unittest.IsolatedAsyncioTestCase):
             await socket.close(code=WSCloseCode.POLICY_VIOLATION)
             return socket
         await socket.send_json({
-            "type": "auth_ok", "protocol": 1, "device_id": "test-device", "name": "RedmiBook"
+            "type": "auth_ok", "protocol": 1, "device_id": "test-device", "name": "RedmiBook",
+            "mac_address": "02:00:00:12:34:AB",
         })
         first = await socket.receive()
         if first.type.name != "TEXT":
@@ -139,6 +158,7 @@ class WssClientTest(unittest.IsolatedAsyncioTestCase):
     async def test_push_command_correlation_and_readback(self):
         client = self._client()
         await client.connect("test-device")
+        self.assertEqual(client.identity.mac_address, "02:00:00:12:34:ab")
         task = asyncio.create_task(client.listen())
         try:
             await client.command("volume.set", percent=60)
@@ -189,6 +209,21 @@ class WssClientTest(unittest.IsolatedAsyncioTestCase):
         self.addAsyncCleanup(paired.disconnect)
         await paired.connect("test-device")
         self.assertEqual(paired.snapshot.data["volume"], 50)
+
+    async def test_one_time_code_is_exchanged_only_after_verifying_tls(self):
+        wrong = CLIENT.LaptopClient(self.session, self.url, "", Fingerprint(b"\x01" * 32))
+        with self.assertRaises(CLIENT.AuthenticationFailed):
+            await wrong.pair(PAIRING_CODE, "test-device")
+        self.assertEqual(self.pair_requests, [])
+        der = ssl.PEM_cert_to_DER_cert(self.trusted_ca)
+        client = CLIENT.LaptopClient(self.session, self.url, "", Fingerprint(sha256(der).digest()))
+        identity, token = await client.pair(PAIRING_CODE, "test-device")
+        self.assertEqual(identity.device_id, "test-device")
+        self.assertEqual(token, TOKEN)
+        self.assertEqual(self.pair_requests, [{
+            "type": "pair", "protocol": 1, "device_id": "test-device", "code": PAIRING_CODE,
+        }])
+        await self._client(token=token).connect("test-device")
 
     async def test_timed_out_action_is_not_replayed(self):
         self.result = None

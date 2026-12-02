@@ -12,7 +12,7 @@ Pane {
     required property DeviceControlsModel controls
     required property PresetsModel presets
     padding: 0
-    onPreferencesAvailableChanged: { if (!preferencesAvailable) resetDialog.close() }
+    onPreferencesAvailableChanged: if (!preferencesAvailable) resetDialog.close()
     Dialog {
         id: resetDialog
         objectName: "resetSettingsDialog"
@@ -163,17 +163,6 @@ Pane {
                     Label { text: qsTr("Tray settings"); font.pixelSize: 18; font.bold: true }
                     TraySettings { manager: root.manager; presets: root.presets; Layout.fillWidth: true }
                 }
-            }
-            HomeAssistantSettings {
-                manager: root.manager
-                enabled: root.preferencesAvailable
-                Layout.fillWidth: true
-            }
-            HomeAssistantSettings {
-                manager: root.manager
-                forMcp: true
-                enabled: root.preferencesAvailable
-                Layout.fillWidth: true
             }
             Surface {
                 cornerRadius: root.manager.cornerRadius

@@ -84,36 +84,78 @@ struct SupportedCommand {
                    capabilities.power_schemes.end();
     }
 };
-const Access *access_for(const Policy &policy, Origin origin) {
-    switch (origin) {
-    case Origin::Mcp:
-        return &policy.mcp;
-    case Origin::HomeAssistant:
-        return &policy.home_assistant;
-    }
-    return nullptr;
-}
-enum class Grant : std::uint8_t { Control, Lock, Shutdown };
-Grant required_grant(const Command &command) {
-    if (std::holds_alternative<LockSession>(command))
-        return Grant::Lock;
-    if (std::holds_alternative<Shutdown>(command))
-        return Grant::Shutdown;
-    return Grant::Control;
-}
-bool authorized(const Policy &policy, Origin origin, Grant grant) {
-    const auto *access = access_for(policy, origin);
-    if (!access || !access->enabled || !access->control)
+bool equal_verifier(const std::string &expected, const std::string &actual) {
+    if (expected.size() != 64 || actual.size() != expected.size())
         return false;
-    switch (grant) {
-    case Grant::Control:
-        return true;
-    case Grant::Lock:
-        return access->allow_lock;
-    case Grant::Shutdown:
-        return access->allow_shutdown;
+    unsigned int difference{};
+    for (std::size_t index = 0; index < expected.size(); ++index) {
+        const auto left = static_cast<unsigned int>(static_cast<unsigned char>(expected[index]));
+        const auto right = static_cast<unsigned int>(static_cast<unsigned char>(actual[index]));
+        difference |= left ^ right;
     }
-    return false;
+    return difference == 0;
+}
+const McpToken *token_for(const Policy &policy, const Caller &caller) {
+    const auto entry = std::ranges::find_if(policy.mcp_tokens, [&](const McpToken &token) {
+        return equal_verifier(token.digest, caller.digest);
+    });
+    return entry != policy.mcp_tokens.end() ? &*entry : nullptr;
+}
+Access access_for(const Policy &policy, const Caller &caller) {
+    switch (caller.origin) {
+    case Origin::Mcp:
+        if (caller.digest.empty())
+            return policy.mcp;
+        if (const auto *token = token_for(policy, caller))
+            return token->access;
+        return {};
+    case Origin::HomeAssistant:
+        return policy.home_assistant;
+    }
+    return {};
+}
+struct RequiredGrant {
+    Grant operator()(SetBrightness) const {
+        return Grant::Brightness;
+    }
+    Grant operator()(SetVolume) const {
+        return Grant::Volume;
+    }
+    Grant operator()(SetMute) const {
+        return Grant::Volume;
+    }
+    Grant operator()(Media) const {
+        return Grant::Media;
+    }
+    Grant operator()(SetFirmwareProfile) const {
+        return Grant::FirmwareProfile;
+    }
+    Grant operator()(const SetPowerScheme &) const {
+        return Grant::PowerScheme;
+    }
+    Grant operator()(LockSession) const {
+        return Grant::Lock;
+    }
+    Grant operator()(Shutdown) const {
+        return Grant::Shutdown;
+    }
+};
+Capabilities permitted_capabilities(Capabilities caps, const Access &access) {
+    caps.brightness &= access.allows(Grant::Brightness);
+    caps.volume &= access.allows(Grant::Volume);
+    caps.mute &= access.allows(Grant::Volume);
+    const bool media = access.allows(Grant::Media);
+    caps.media_play &= media;
+    caps.media_pause &= media;
+    caps.media_next &= media;
+    caps.media_previous &= media;
+    caps.firmware_profile &= access.allows(Grant::FirmwareProfile);
+    caps.power_scheme &= access.allows(Grant::PowerScheme);
+    caps.lock &= access.allows(Grant::Lock);
+    caps.shutdown &= access.allows(Grant::Shutdown);
+    if (!caps.power_scheme)
+        caps.power_schemes.clear();
+    return caps;
 }
 Status request_status(const std::string &id, const Command &command, TimePoint deadline, TimePoint now) {
     if (!valid_id(id) || !std::visit(ValidCommand{}, command))
@@ -130,14 +172,16 @@ struct Service::State {
         TimePoint deadline;
         Completion complete;
         std::uint64_t generation{};
-        Origin origin;
+        Caller caller;
         Grant grant;
         bool revoked{};
         bool dispatched{};
     };
     struct ReplayKey {
         Origin origin;
+        std::string client;
         std::string id;
+        bool operator==(const ReplayKey &) const = default;
     };
     mutable std::mutex mutex;
     std::shared_ptr<GatewayPort> gateway;
@@ -160,11 +204,11 @@ struct Service::State {
             return {};
         }
     }
-    Reservation prepare(Origin origin, const std::string &id, const Command &command, TimePoint deadline,
-                        Completion &complete) {
+    Reservation prepare(const Caller &caller, const std::string &id, const Command &command,
+                        TimePoint deadline, Completion &complete) {
         const auto capabilities = cached_capabilities();
         const std::lock_guard lock(mutex);
-        const auto status = reserve(origin, id, command, deadline, complete, capabilities);
+        const auto status = reserve(caller, id, command, deadline, complete, capabilities);
         return {status, status == Status::Accepted ? generation : 0};
     }
     static void launch(const std::shared_ptr<State> &state, Command command, TimePoint deadline,
@@ -187,16 +231,20 @@ struct Service::State {
         running->dispatched = true;
         return true;
     }
-    Status reserve(Origin origin, const std::string &id, const Command &command, TimePoint deadline,
+    Status reserve(const Caller &caller, const std::string &id, const Command &command, TimePoint deadline,
                    Completion &complete, const Capabilities &capabilities) {
-        if (closed || !authorized(policy, origin, required_grant(command)))
+        const auto grant = std::visit(RequiredGrant{}, command);
+        const bool named = caller.origin == Origin::Mcp && !caller.digest.empty();
+        const auto *entry = named ? token_for(policy, caller) : nullptr;
+        const auto access = named ? (entry ? entry->access : Access{}) : access_for(policy, caller);
+        if (closed || !access.allows(grant))
             return Status::Denied;
-        if (std::any_of(recent.begin(), recent.end(),
-                        [&](const auto &key) { return key.origin == origin && key.id == id; }))
+        ReplayKey key{caller.origin, entry ? entry->id : std::string{}, id};
+        if (std::ranges::find(recent, key) != recent.end())
             return Status::InvalidRequest;
-        return reserve_supported(origin, id, command, deadline, complete, capabilities);
+        return reserve_supported(caller, std::move(key), command, deadline, complete, capabilities);
     }
-    Status reserve_supported(Origin origin, const std::string &id, const Command &command, TimePoint deadline,
+    Status reserve_supported(const Caller &caller, ReplayKey key, const Command &command, TimePoint deadline,
                              Completion &complete, const Capabilities &capabilities) {
         if (running)
             return Status::Busy;
@@ -206,8 +254,9 @@ struct Service::State {
             return Status::Unsupported;
         if (deadline <= clock())
             return Status::TimedOut;
-        running = Running{id, deadline, std::move(complete), ++generation, origin, required_grant(command)};
-        recent.push_back({origin, id});
+        running = Running{key.id,       deadline, std::move(complete),
+                          ++generation, caller,   std::visit(RequiredGrant{}, command)};
+        recent.push_back(std::move(key));
         if (recent.size() > replay_capacity)
             recent.pop_front();
         return Status::Accepted;
@@ -236,7 +285,7 @@ struct Service::State {
 Service::Service(std::shared_ptr<GatewayPort> gateway, Policy policy, Clock clock)
     : state_(std::make_shared<State>()) {
     state_->gateway = std::move(gateway);
-    state_->policy = policy;
+    state_->policy = std::move(policy);
     state_->clock = clock ? std::move(clock) : [] { return std::chrono::steady_clock::now(); };
 }
 Service::~Service() {
@@ -248,9 +297,10 @@ Service::~Service() {
 }
 void Service::set_policy(Policy policy) {
     const std::lock_guard lock(state_->mutex);
-    state_->policy = policy;
+    state_->policy = std::move(policy);
     auto &running = state_->running;
-    if (running && !running->dispatched && !authorized(policy, running->origin, running->grant))
+    if (running && !running->dispatched &&
+        !access_for(state_->policy, running->caller).allows(running->grant))
         running->revoked = true;
 }
 Policy Service::policy() const {
@@ -258,26 +308,29 @@ Policy Service::policy() const {
     return state_->policy;
 }
 
-Capabilities Service::capabilities(Origin origin) const {
-    const auto policy_snapshot = policy();
-    const auto *access = access_for(policy_snapshot, origin);
-    if (!access || !access->enabled || (!access->read && !access->control)) {
+Access Service::access(const Caller &caller) const {
+    const std::lock_guard lock(state_->mutex);
+    return access_for(state_->policy, caller);
+}
+Capabilities Service::capabilities(const Caller &caller) const {
+    const auto grants = access(caller);
+    if (!grants.enabled || !(grants.read || grants.effective_device_permissions() || grants.allow_lock ||
+                             grants.allow_shutdown)) {
         Capabilities capabilities;
         capabilities.status = Status::Denied;
         return capabilities;
     }
-    return state_->cached_capabilities();
+    return permitted_capabilities(state_->cached_capabilities(), grants);
 }
 
-ReadResult Service::read(Origin origin) const {
-    const auto policy_snapshot = policy();
-    const auto *access = access_for(policy_snapshot, origin);
-    if (!access || !access->enabled || !access->read)
+ReadResult Service::read(const Caller &caller) const {
+    const auto grants = access(caller);
+    if (!grants.allows(Grant::Read))
         return {Status::Denied, {}, {}};
     if (!state_->gateway)
         return {};
     try {
-        auto capabilities = state_->gateway->capabilities();
+        auto capabilities = permitted_capabilities(state_->gateway->capabilities(), grants);
         auto snapshot = state_->gateway->snapshot();
         const auto status = capabilities.status == Status::Confirmed ? snapshot.status : capabilities.status;
         return {status, std::move(capabilities), std::move(snapshot)};
@@ -285,14 +338,14 @@ ReadResult Service::read(Origin origin) const {
         return {};
     }
 }
-void Service::submit(Origin origin, std::string operation_id, Command command, TimePoint deadline,
+void Service::submit(const Caller &caller, std::string operation_id, Command command, TimePoint deadline,
                      Completion complete) {
     if (!complete)
         return;
     const auto state = state_;
     State::Reservation reservation{request_status(operation_id, command, deadline, state->clock())};
     if (reservation.status == Status::Accepted)
-        reservation = state->prepare(origin, operation_id, command, deadline, complete);
+        reservation = state->prepare(caller, operation_id, command, deadline, complete);
     if (reservation.status != Status::Accepted) {
         complete({reservation.status, std::move(operation_id), {}});
         return;

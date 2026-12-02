@@ -19,6 +19,7 @@ class UiPreferenceStore final : public QObject, public application::PreferencePo
     }
     [[nodiscard]] std::optional<application::UiPreferences> read() const override;
     bool update(std::string_view key, std::string_view value) override;
+    bool update_home_assistant_verifier(const QByteArray &digest);
     bool reset_defaults() override;
     bool configure_starter_defaults(application::presets::Catalog catalog);
     bool save_tray_presets(const std::vector<application::presets::Preset> &presets) override;

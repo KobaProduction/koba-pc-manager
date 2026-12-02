@@ -3,10 +3,17 @@
     "step": {
       "user": {
         "title": "Connect RedmiBook Manager",
-        "description": "Enter the laptop address and the pairing code copied from RedmiBook Manager.",
+        "description": "Open the Home Assistant page in RedmiBook Manager. Keep it open while entering the laptop address and pairing code.",
         "data": {
           "host": "Hostname or IP address",
           "port": "Port",
+          "pairing_code": "Pairing code"
+        }
+      },
+      "discovery_confirm": {
+        "title": "Connect the discovered RedmiBook",
+        "description": "Laptop at {host}. Open the Home Assistant page in RedmiBook Manager, create a pairing code, and leave the page open while you submit it here.",
+        "data": {
           "pairing_code": "Pairing code"
         }
       },
@@ -31,12 +38,15 @@
     },
     "error": {
       "cannot_connect": "Could not connect. Check the laptop address, port, and that Home Assistant is enabled in RedmiBook Manager.",
-      "invalid_auth": "The pairing code was rejected. Copy a current code from RedmiBook Manager.",
+      "invalid_auth": "The pairing code was rejected. Keep the Home Assistant page open in RedmiBook Manager and create a fresh code.",
       "invalid_host": "Enter a valid hostname or IP address.",
-      "invalid_pairing_code": "Enter the complete pairing code copied from RedmiBook Manager."
+      "invalid_pairing_code": "Enter the complete pairing code copied from RedmiBook Manager.",
+      "pairing_unavailable": "Could not pair. Open the Home Assistant page in RedmiBook Manager and check that the laptop is reachable.",
+      "already_paired": "This laptop is already configured. Open its existing integration entry to reconfigure it."
     },
     "abort": {
       "already_configured": "This laptop is already configured.",
+      "invalid_discovery": "The laptop advertisement did not include a usable address and device ID.",
       "wrong_device": "This address belongs to a different laptop.",
       "reauth_successful": "The pairing code has been updated.",
       "reconfigure_successful": "The connection settings have been updated."

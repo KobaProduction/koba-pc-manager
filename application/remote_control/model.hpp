@@ -1,4 +1,5 @@
 #pragma once
+#include "application/remote_control/access.hpp"
 #include <chrono>
 #include <cstdint>
 #include <functional>
@@ -9,7 +10,6 @@
 
 namespace manager::application::remote_control {
 using TimePoint = std::chrono::steady_clock::time_point;
-enum class Origin : std::uint8_t { Mcp, HomeAssistant };
 enum class Status : std::uint8_t {
     Accepted,
     Confirmed,
@@ -54,17 +54,6 @@ struct Result {
 };
 using Completion = std::function<void(Result)>;
 using DispatchGuard = std::function<bool()>;
-struct Access {
-    bool enabled{};
-    bool read{};
-    bool control{};
-    bool allow_lock{};
-    bool allow_shutdown{};
-};
-struct Policy {
-    Access mcp;
-    Access home_assistant;
-};
 enum class TelemetryField : std::uint8_t {
     CpuPercent,
     MemoryUsedBytes,

@@ -45,10 +45,12 @@ class Preferences final : public QObject {
         return value_.mcp;
     }
     bool set_remote_connection(bool for_mcp, const QString &settings);
-    QString home_assistant_url() const {
-        return QString::fromStdString(value_.home_assistant_url);
+    bool set_home_assistant_pairing_open(bool open) {
+        return store_.set_home_assistant_pairing_open(open);
     }
-    bool set_home_assistant_url(const QString &url);
+    bool issue_home_assistant_pairing_code(std::string_view digest) {
+        return store_.issue_home_assistant_pairing_code(digest);
+    }
     QString home_assistant_fingerprint() const {
         return available() ? QString::fromStdString(store_.home_assistant_fingerprint()) : QString{};
     }

@@ -13,9 +13,9 @@ namespace manager::adapters::remote_control {
 namespace {
 namespace app = application::remote_control;
 using app::Capabilities;
+using app::Grant;
 using app::Status;
 constexpr auto call_timeout = std::chrono::seconds(10);
-constexpr auto origin = app::Origin::Mcp;
 
 enum class Argument : std::uint8_t { None, Percent, Muted, Profile, Scheme };
 enum class Effect : std::uint8_t { Read, Set, Media, Lock, Shutdown };
@@ -26,6 +26,7 @@ struct Tool {
     bool Capabilities::*capability;
     Argument argument;
     Effect effect;
+    Grant grant;
 };
 constexpr Tool tools[]{
     {u"redmibook_status",
@@ -33,29 +34,31 @@ constexpr Tool tools[]{
      {},
      nullptr,
      Argument::None,
-     Effect::Read},
+     Effect::Read,
+     Grant::Read},
     {u"redmibook_set_brightness", u"Set the display brightness percentage.", u"brightness.set",
-     &Capabilities::brightness, Argument::Percent, Effect::Set},
+     &Capabilities::brightness, Argument::Percent, Effect::Set, Grant::Brightness},
     {u"redmibook_set_volume", u"Set the output volume percentage.", u"volume.set", &Capabilities::volume,
-     Argument::Percent, Effect::Set},
+     Argument::Percent, Effect::Set, Grant::Volume},
     {u"redmibook_set_mute", u"Set whether audio output is muted.", u"volume.mute", &Capabilities::mute,
-     Argument::Muted, Effect::Set},
+     Argument::Muted, Effect::Set, Grant::Volume},
     {u"redmibook_media_play", u"Start playback in the active media session.", u"media.play",
-     &Capabilities::media_play, Argument::None, Effect::Media},
+     &Capabilities::media_play, Argument::None, Effect::Media, Grant::Media},
     {u"redmibook_media_pause", u"Pause the active media session.", u"media.pause", &Capabilities::media_pause,
-     Argument::None, Effect::Media},
+     Argument::None, Effect::Media, Grant::Media},
     {u"redmibook_media_next", u"Advance the active media session to the next track.", u"media.next",
-     &Capabilities::media_next, Argument::None, Effect::Media},
+     &Capabilities::media_next, Argument::None, Effect::Media, Grant::Media},
     {u"redmibook_media_previous", u"Go to the previous track in the active media session.", u"media.previous",
-     &Capabilities::media_previous, Argument::None, Effect::Media},
+     &Capabilities::media_previous, Argument::None, Effect::Media, Grant::Media},
     {u"redmibook_set_firmware_profile", u"Set the laptop firmware performance profile.",
-     u"firmware_profile.set", &Capabilities::firmware_profile, Argument::Profile, Effect::Set},
+     u"firmware_profile.set", &Capabilities::firmware_profile, Argument::Profile, Effect::Set,
+     Grant::FirmwareProfile},
     {u"redmibook_set_power_scheme", u"Set a power scheme by an ID from the laptop's available schemes.",
-     u"power_scheme.set", &Capabilities::power_scheme, Argument::Scheme, Effect::Set},
+     u"power_scheme.set", &Capabilities::power_scheme, Argument::Scheme, Effect::Set, Grant::PowerScheme},
     {u"redmibook_lock", u"Lock the active user session. Sign in again on the laptop to resume.",
-     u"session.lock", &Capabilities::lock, Argument::None, Effect::Lock},
+     u"session.lock", &Capabilities::lock, Argument::None, Effect::Lock, Grant::Lock},
     {u"redmibook_shutdown", u"Request an orderly shutdown of the laptop.", u"system.shutdown",
-     &Capabilities::shutdown, Argument::None, Effect::Shutdown}};
+     &Capabilities::shutdown, Argument::None, Effect::Shutdown, Grant::Shutdown}};
 
 QJsonObject response(const QJsonValue &id, const QString &key, const QJsonObject &data) {
     return {{QStringLiteral("jsonrpc"), QStringLiteral("2.0")}, {QStringLiteral("id"), id}, {key, data}};
@@ -193,28 +196,25 @@ QJsonObject describe(const Tool &tool, const Capabilities &capabilities) {
             {QStringLiteral("annotations"), annotations}};
 }
 Status availability(const Tool &tool, const app::Access &access, const Capabilities &capabilities) {
-    if (!access.enabled)
+    if (!access.allows(tool.grant))
         return Status::Denied;
     if (tool.effect == Effect::Read)
-        return access.read ? Status::Confirmed : Status::Denied;
-    if (!access.control || (tool.effect == Effect::Lock && !access.allow_lock) ||
-        (tool.effect == Effect::Shutdown && !access.allow_shutdown))
-        return Status::Denied;
+        return Status::Confirmed;
     if (capabilities.status != Status::Confirmed)
         return capabilities.status;
     return capabilities.*(tool.capability) ? Status::Confirmed : Status::Unsupported;
 }
-QJsonObject list_tools(const QJsonValue &id, const app::Service &service) {
-    const auto access = service.policy().mcp;
-    const auto capabilities = service.capabilities(origin);
+QJsonObject list_tools(const QJsonValue &id, const app::Service &service, const app::Caller &caller) {
+    const auto access = service.access(caller);
+    const auto capabilities = service.capabilities(caller);
     QJsonArray listed;
     for (const auto &tool : tools)
         if (availability(tool, access, capabilities) == Status::Confirmed)
             listed.append(describe(tool, capabilities));
     return response(id, QStringLiteral("result"), {{QStringLiteral("tools"), listed}});
 }
-QJsonObject read_state(const QJsonValue &id, const app::Service &service) {
-    const auto state = service.read(origin);
+QJsonObject read_state(const QJsonValue &id, const app::Service &service, const app::Caller &caller) {
+    const auto state = service.read(caller);
     return tool_result(id,
                        {{QStringLiteral("status"), status_name(state.status)},
                         {QStringLiteral("snapshot"), snapshot_json(state.snapshot)},
@@ -239,14 +239,14 @@ const Tool *parse_tool(const QJsonObject &params) {
     return it == std::end(tools) ? nullptr : it;
 }
 QJsonObject immutable_response(const QString &method, const QJsonValue &id, const QJsonObject &params,
-                               const app::Service &service) {
+                               const app::Service &service, const app::Caller &caller) {
     if (method == u"initialize")
         return initialize(id, params);
     if (method != u"ping" && method != u"tools/list")
         return protocol_error(id, -32601, QStringLiteral("Method not found"));
     if (!allowed_keys(params, {u"_meta"}))
         return invalid_parameters(id);
-    return method == u"ping" ? response(id, QStringLiteral("result"), {}) : list_tools(id, service);
+    return method == u"ping" ? response(id, QStringLiteral("result"), {}) : list_tools(id, service, caller);
 }
 bool response_valid(const QJsonObject &object) {
     if (object.value(u"jsonrpc").toString() != u"2.0" || !valid_id(object.value(u"id")))
@@ -288,16 +288,16 @@ McpDispatcher::McpDispatcher(std::shared_ptr<app::Service> service, QObject *par
     expiry_.setTimerType(Qt::PreciseTimer);
     connect(&expiry_, &QTimer::timeout, this, [this] { service_->expire(std::chrono::steady_clock::now()); });
 }
-void McpDispatcher::handle(QByteArrayView frame, Reply reply) {
+void McpDispatcher::handle(QByteArrayView frame, Reply reply, const Caller &caller) {
     if (!reply)
         return;
     QJsonObject error;
     if (const auto request = decode(frame, error))
-        dispatch(*request, std::move(reply));
+        dispatch(*request, std::move(reply), caller);
     else
         reply(std::move(error));
 }
-void McpDispatcher::dispatch(const QJsonObject &request, Reply reply) {
+void McpDispatcher::dispatch(const QJsonObject &request, Reply reply, const Caller &caller) {
     const auto id = request.value(u"id");
     if (id.isUndefined() || !request.contains(u"method")) {
         reply(std::nullopt);
@@ -308,30 +308,31 @@ void McpDispatcher::dispatch(const QJsonObject &request, Reply reply) {
     if (!optional_object(params, u"_meta"))
         reply(invalid_parameters(id));
     else if (method == u"tools/call")
-        invoke(id, params, std::move(reply));
+        invoke(id, params, std::move(reply), caller);
     else
-        reply(immutable_response(method, id, params, *service_));
+        reply(immutable_response(method, id, params, *service_, caller));
 }
-void McpDispatcher::invoke(const QJsonValue &id, const QJsonObject &parameters, Reply reply) {
+void McpDispatcher::invoke(const QJsonValue &id, const QJsonObject &parameters, Reply reply,
+                           const Caller &caller) {
     const auto *tool = parse_tool(parameters);
     if (!tool) {
         reply(invalid_parameters(id));
         return;
     }
-    const auto status = availability(*tool, service_->policy().mcp, service_->capabilities(origin));
+    const auto status = availability(*tool, service_->access(caller), service_->capabilities(caller));
     if (status != Status::Confirmed) {
         reply(tool_failure(id, status, QStringLiteral("Tool is not available with this connection.")));
         return;
     }
     auto arguments = parameters.value(u"arguments").toObject();
     if (tool->effect == Effect::Read) {
-        reply(arguments.isEmpty() ? read_state(id, *service_) : invalid_parameters(id));
+        reply(arguments.isEmpty() ? read_state(id, *service_, caller) : invalid_parameters(id));
         return;
     }
-    invoke_command(id, tool->action, std::move(arguments), std::move(reply));
+    invoke_command(id, tool->action, std::move(arguments), std::move(reply), caller);
 }
 void McpDispatcher::invoke_command(const QJsonValue &id, QStringView action, QJsonObject arguments,
-                                   Reply reply) {
+                                   Reply reply, const Caller &caller) {
     const auto operation = operation_id(arguments.take(QStringLiteral("operation_id")));
     const auto command = command_from_json(
         {{QStringLiteral("action"), action.toString()}, {QStringLiteral("parameters"), arguments}});
@@ -340,16 +341,17 @@ void McpDispatcher::invoke_command(const QJsonValue &id, QStringView action, QJs
                            QStringLiteral("Arguments must match the tool's input schema.")));
         return;
     }
-    submit(id, operation.toStdString(), *command, std::move(reply));
+    submit(id, operation.toStdString(), *command, std::move(reply), caller);
 }
-void McpDispatcher::submit(QJsonValue id, std::string operation, app::Command command, Reply reply) {
+void McpDispatcher::submit(QJsonValue id, std::string operation, app::Command command, Reply reply,
+                           const Caller &caller) {
     const auto deadline = std::chrono::steady_clock::now() + call_timeout;
     const bool owns_timer = !expiry_.isActive();
     if (owns_timer)
         expiry_.start(std::chrono::duration_cast<std::chrono::milliseconds>(call_timeout));
     const QPointer<McpDispatcher> owner(this);
     service_->submit(
-        origin, std::move(operation), std::move(command), deadline,
+        caller, std::move(operation), std::move(command), deadline,
         [owner, owns_timer, id = std::move(id), reply = std::move(reply)](const app::Result &result) {
             if (!owner)
                 return;

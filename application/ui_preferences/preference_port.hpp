@@ -20,6 +20,12 @@ class PreferencePort {
     virtual remote_control::NetworkStatus remote_network() const {
         return {};
     }
+    virtual bool set_home_assistant_pairing_open(bool) {
+        return false;
+    }
+    virtual bool issue_home_assistant_pairing_code(std::string_view) {
+        return false;
+    }
     virtual void reconnect() {}
     virtual void observe_connection(const std::function<void()> &) {}
     [[nodiscard]] virtual std::optional<UiPreferences> read() const = 0;

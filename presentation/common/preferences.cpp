@@ -230,9 +230,6 @@ bool Preferences::set_remote_connection(bool for_mcp, const QString &settings) {
     refresh();
     return true;
 }
-bool Preferences::set_home_assistant_url(const QString &url) {
-    return store_.update("homeAssistantUrl", url.toStdString());
-}
 bool Preferences::set_language(const QString &value) {
     if (!store_.update("language", value.toStdString())) {
         apply_language(language());

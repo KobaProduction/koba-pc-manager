@@ -5,6 +5,7 @@
 #include "presentation/common/runtime_monitor.hpp"
 #include <QObject>
 #include <QtQml/qqmlregistration.h>
+#include <map>
 #include <utility>
 
 namespace manager::presentation {
@@ -50,12 +51,16 @@ class ManagerModel final : public QObject {
     [[nodiscard]] bool trayAutostart() const;
     QVariantMap homeAssistant() const;
     QVariantMap mcp() const;
-    Q_INVOKABLE bool saveRemoteConnection(bool forMcp, const QVariantMap &settings, bool rotate,
-                                          const QString &revision);
+    Q_INVOKABLE bool saveRemoteConnection(bool forMcp, const QVariantMap &settings, const QString &revision);
     Q_INVOKABLE bool copyRemoteConnection(bool forMcp, int index) const;
+    Q_INVOKABLE bool saveMcpToken(const QString &id, const QVariantMap &values, bool rotate,
+                                  const QString &revision);
+    Q_INVOKABLE bool revokeMcpToken(const QVariantMap &request);
+    Q_INVOKABLE bool copyMcpSetup(const QString &id, int addressIndex) const;
     Q_INVOKABLE void copyRemoteAddress(bool forMcp, int index) const;
     Q_INVOKABLE void copyMcpCertificate() const;
-    Q_INVOKABLE bool openHomeAssistant(const QString &server);
+    Q_INVOKABLE void setHomeAssistantPairingOpen(bool open);
+    Q_INVOKABLE void generateHomeAssistantPairingCode();
     int vendorKeyAction() const;
     int fnSAction() const;
     QString osdScreen() const;
@@ -133,12 +138,14 @@ class ManagerModel final : public QObject {
         QString value;
         std::string digest;
     };
-    IssuedToken issued_home_assistant_token_;
-    IssuedToken issued_mcp_token_;
-    QVariantMap remoteConnection(bool for_mcp) const;
+    IssuedToken issued_home_assistant_code_;
+    std::map<std::string, IssuedToken> issued_mcp_tokens_;
+    bool checkRemoteRevision(const QString &revision);
+    QVariantList mcpTokenViews() const;
+    void cacheMcpToken(const std::vector<application::remote_control::McpToken> &tokens,
+                       const application::remote_control::McpToken &entry, const QString &token);
     bool persistRemoteConnection(bool for_mcp,
-                                 const application::remote_control::ConnectionSettings &settings,
-                                 const QString &token);
+                                 const application::remote_control::ConnectionSettings &settings);
     void request(application::SessionCommand command);
     void finishRequest(const application::SessionReply &reply);
 };

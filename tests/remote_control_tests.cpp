@@ -63,8 +63,8 @@ struct Fixture {
     void enable() {
         service.set_policy({{true, true, true}, {true, true, true}});
     }
-    void submit(std::string id, remote::Command command, remote::Origin origin = remote::Origin::Mcp) {
-        service.submit(origin, std::move(id), std::move(command), now + 5s, [this](remote::Result reply) {
+    void submit(std::string id, remote::Command command, const remote::Caller &caller = remote::Origin::Mcp) {
+        service.submit(caller, std::move(id), std::move(command), now + 5s, [this](remote::Result reply) {
             result = std::move(reply);
             ++completions;
         });
@@ -113,6 +113,41 @@ void check_session_grants() {
     fixture.submit("shutdown-allowed", remote::Shutdown{});
     fixture.gateway->finish(remote::Status::Accepted);
     require(fixture.result.status == remote::Status::Accepted, "Submission must not become confirmation");
+}
+void check_revoked_media_grant(Fixture &fixture, const remote::Caller &caller) {
+    fixture.submit("mcp-next", remote::Media{remote::MediaAction::Next}, caller);
+    auto policy = fixture.service.policy();
+    policy.mcp_tokens.front().access = {.enabled = true};
+    fixture.service.set_policy(std::move(policy));
+    fixture.gateway->finish(remote::Status::Confirmed);
+    require(fixture.result.status == remote::Status::Denied, "Revoked media grant blocks queued commands");
+}
+
+void check_device_grants() {
+    using remote::device_permission;
+    using remote::Grant;
+    Fixture fixture;
+    const auto ha = remote::Origin::HomeAssistant;
+    const remote::Access volume_only{.enabled = true,
+                                     .read = true,
+                                     .control = true,
+                                     .device_permissions = device_permission(Grant::Volume)};
+    const remote::Access media_only{.enabled = true, .device_permissions = device_permission(Grant::Media)};
+    const auto digest = std::string(64, 'a');
+    const remote::Caller mcp{remote::Origin::Mcp, digest};
+    fixture.service.set_policy({{}, volume_only, {{"media", "Media client", digest, media_only}}});
+    const auto state = fixture.service.read(ha);
+    require(state.capabilities.volume && state.capabilities.mute && !state.capabilities.brightness &&
+                !state.capabilities.media_play && state.capabilities.power_schemes.empty(),
+            "Home Assistant projects only allowed control capabilities");
+    fixture.submit("ha-play", remote::Media{remote::MediaAction::Play}, ha);
+    fixture.submit("mcp-mute", remote::SetMute{true}, mcp);
+    require(fixture.result.status == remote::Status::Denied && fixture.gateway->executions == 0,
+            "Volume and playback do not grant each other");
+    fixture.submit("ha-mute", remote::SetMute{true}, ha);
+    fixture.gateway->finish(remote::Status::Confirmed);
+    require(fixture.result.status == remote::Status::Confirmed, "Volume grant includes mute");
+    check_revoked_media_grant(fixture, mcp);
 }
 void capability_and_identity() {
     Fixture fixture;
@@ -175,6 +210,27 @@ void revoke_queued_command() {
     fixture.gateway->finish(remote::Status::Accepted);
     require(fixture.result.status == remote::Status::Accepted, "Revocation does not undo native dispatch");
 }
+void replace_mcp_token_with_queued_command() {
+    Fixture fixture;
+    const remote::Caller previous{remote::Origin::Mcp, std::string(64, 'a')};
+    const remote::Caller replacement{remote::Origin::Mcp, std::string(64, 'b')};
+    remote::Policy policy{
+        .mcp = {},
+        .home_assistant = {},
+        .mcp_tokens = {{"client", "Client", previous.digest, {.enabled = true, .allow_lock = true}}}};
+    fixture.service.set_policy(policy);
+    fixture.submit("queued-lock", remote::LockSession{}, previous);
+    policy.mcp_tokens.front().digest = replacement.digest;
+    fixture.service.set_policy(policy);
+    fixture.gateway->finish(remote::Status::Accepted);
+    require(fixture.result.status == remote::Status::Denied, "Replaced token cannot dispatch queued work");
+    fixture.submit("queued-lock", remote::LockSession{}, replacement);
+    require(fixture.result.status == remote::Status::InvalidRequest,
+            "Replacement preserves replay protection");
+    fixture.submit("new-lock", remote::LockSession{}, replacement);
+    fixture.gateway->finish(remote::Status::Accepted);
+    require(fixture.result.status == remote::Status::Accepted, "Replacement retains the lock-only grant");
+}
 void queued_command_expires() {
     Fixture fixture;
     fixture.enable();
@@ -220,10 +276,12 @@ int main() {
     opt_in_and_scope();
     reject_invalid_and_ungranted_requests();
     check_session_grants();
+    check_device_grants();
     capability_and_identity();
     serialization_and_replay();
     timeout_retains_running_slot();
     revoke_queued_command();
+    replace_mcp_token_with_queued_command();
     queued_command_expires();
     late_completion_after_destruction();
     expired_and_declined();

@@ -142,12 +142,74 @@ bool auth_required() {
     Fixture fixture;
     if (fixture.server.listen(QHostAddress::Any, 0, {}) || !fixture.server.listen_loopback_for_test())
         return false;
+    const auto mac = QStringLiteral("02:00:00:00:00:01");
+    fixture.server.set_interface_macs({{QHostAddress::LocalHost, mac}});
     Client unauthenticated;
     Client wrong_token;
-    return unauthenticated.connect(fixture.server.port()) &&
-           unauthenticated.rejected(command("lock-preauth", "session.lock")) &&
-           wrong_token.connect(fixture.server.port()) && wrong_token.rejected(auth(QString(48, u'x'))) &&
+    Client authorized;
+    const auto port = fixture.server.port();
+    if (!unauthenticated.connect(port) ||
+        !unauthenticated.rejected(command("lock-preauth", "session.lock")) || !wrong_token.connect(port) ||
+        !wrong_token.rejected(auth(QString(48, u'x'))) || !authorized.connect(port))
+        return false;
+    const auto reply = authorized.exchange(auth());
+    return reply && reply->value("type") == "auth_ok" && reply->value("mac_address") == mac &&
            fixture.hardware->executions == 0;
+}
+const auto pairing_path = QStringLiteral("/redmibook/v1/pair");
+QJsonObject pair_request() {
+    return {{"type", "pair"}, {"protocol", 1}, {"device_id", "device-id"}, {"code", QString(43, u'x')}};
+}
+bool pairing_endpoint_absent(quint16 port) {
+    Client client;
+    return !client.connect(port, pairing_path) || !client.exchange(pair_request());
+}
+bool pairing_requires_open_page() {
+    Fixture fixture;
+    bool page_open{};
+    int redemption_attempts{};
+    fixture.server.set_pairing([&] { return page_open; },
+                               [&](const QByteArray &) {
+                                   ++redemption_attempts;
+                                   return QByteArray(43, 's');
+                               });
+    if (!fixture.server.listen_loopback_for_test() || !pairing_endpoint_absent(fixture.server.port()))
+        return false;
+    page_open = true;
+    Client pending;
+    if (!pending.connect(fixture.server.port(), pairing_path))
+        return false;
+    page_open = false;
+    Client established;
+    return pending.rejected(pair_request()) && redemption_attempts == 0 &&
+           authenticated(established, fixture.server.port());
+}
+bool new_credential_is_required(quint16 port, const QString &value) {
+    Client old;
+    Client replacement;
+    if (!old.connect(port) || !old.rejected(auth()) || !replacement.connect(port))
+        return false;
+    const auto accepted = replacement.exchange(auth(value));
+    return accepted && accepted->value("type") == "auth_ok";
+}
+bool pairing_returns_separate_credential() {
+    Fixture fixture;
+    const QByteArray issued(43, 's');
+    fixture.server.set_pairing([] { return true; },
+                               [&](const QByteArray &) {
+                                   fixture.server.set_token_digest(
+                                       QCryptographicHash::hash(issued, QCryptographicHash::Sha256));
+                                   return QByteArray(issued);
+                               });
+    if (!fixture.server.listen_loopback_for_test())
+        return false;
+    Client pair;
+    if (!pair.connect(fixture.server.port(), pairing_path))
+        return false;
+    const auto response = pair.exchange(pair_request());
+    return response && response->value("type") == "pair_ok" &&
+           response->value("token") == QString::fromLatin1(issued) &&
+           new_credential_is_required(fixture.server.port(), response->value("token").toString());
 }
 bool snapshots_and_revocation() {
     Fixture fixture;
@@ -206,8 +268,9 @@ bool late_completion_after_disconnect() {
 
 int main(int argc, char **argv) {
     QCoreApplication app(argc, argv);
-    const bool passed = auth_required() && snapshots_and_revocation() && commands_are_scoped() &&
-                        late_completion_after_disconnect();
+    const bool passed = auth_required() && pairing_requires_open_page() &&
+                        pairing_returns_separate_credential() && snapshots_and_revocation() &&
+                        commands_are_scoped() && late_completion_after_disconnect();
     if (!passed)
         std::cerr << "Home Assistant WebSocket contract failed\n";
     return passed ? 0 : 1;

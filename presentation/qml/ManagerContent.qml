@@ -73,14 +73,21 @@ Item {
                 anchors.fill: parent
                 spacing: 6
                 Repeater {
-                    model: [qsTr("Overview"), qsTr("Device"), qsTr("Hotkeys"), qsTr("Settings"), qsTr("About")]
+                    model: [
+                        { "page": 0, "title": qsTr("Overview") },
+                        { "page": 3, "title": qsTr("Device") },
+                        { "page": 2, "title": qsTr("Hotkeys") },
+                        { "page": 7, "title": qsTr("MCP") },
+                        { "page": 8, "title": qsTr("Home Assistant") },
+                        { "page": 4, "title": qsTr("Settings") },
+                        { "page": 5, "title": qsTr("About") }
+                    ]
                     Button {
                         id: navigationButton
-                        required property string modelData
-                        required property int index
-                        readonly property int pageIndex: [0, 3, 2, 4, 5][index]
+                        required property var modelData
+                        readonly property int pageIndex: modelData.page
                         objectName: "navigation" + pageIndex
-                        text: modelData
+                        text: modelData.title
                         flat: true
                         highlighted: (root.hostWindow.page === 6 ? 4 : root.hostWindow.page) === pageIndex
                         contentItem: Label {
@@ -100,7 +107,7 @@ Item {
         }
         StackLayout {
             enabled: root.preferenceConnection.available || root.hostWindow.page === 5
-            currentIndex: root.hostWindow.page === 0 ? 0 : (root.hostWindow.page >= 2 && root.hostWindow.page <= 6 ? root.hostWindow.page - 1 : -1)
+            currentIndex: root.hostWindow.page === 0 ? 0 : (root.hostWindow.page >= 2 && root.hostWindow.page <= 8 ? root.hostWindow.page - 1 : -1)
             Layout.fillWidth: true
             Layout.fillHeight: true
             Layout.margins: 24
@@ -140,6 +147,16 @@ Item {
                 id: trayPage
                 pageSource: Qt.resolvedUrl("pages/TrayPage.qml")
                 pageProperties: ({ "manager": root.manager, "presets": root.presets })
+            }
+            LazyPage {
+                selected: root.hostWindow.page === 7
+                pageSource: Qt.resolvedUrl("pages/RemoteIntegrationPage.qml")
+                pageProperties: ({ "manager": root.manager, "forMcp": true })
+            }
+            LazyPage {
+                selected: root.hostWindow.page === 8
+                pageSource: Qt.resolvedUrl("pages/RemoteIntegrationPage.qml")
+                pageProperties: ({ "manager": root.manager, "forMcp": false })
             }
         }
     }

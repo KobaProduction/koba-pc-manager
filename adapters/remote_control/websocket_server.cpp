@@ -60,10 +60,17 @@ bool matches_token(const QByteArray &expected, const QByteArray &token) {
 bool read_allowed(const app::Access &access) {
     return access.enabled && access.read;
 }
-bool path_allowed(const QWebSocket &socket) {
+enum class Route : std::uint8_t { Control, Pairing };
+std::optional<Route> route_for(const QWebSocket &socket) {
     const auto url = socket.requestUrl();
-    return url.path(QUrl::FullyEncoded) == QStringLiteral("/redmibook/v1") && !url.hasQuery() &&
-           !url.hasFragment() && url.userInfo().isEmpty();
+    if (url.hasQuery() || url.hasFragment() || !url.userInfo().isEmpty())
+        return std::nullopt;
+    const auto path = url.path(QUrl::FullyEncoded);
+    if (path == QStringLiteral("/redmibook/v1"))
+        return Route::Control;
+    if (path == QStringLiteral("/redmibook/v1/pair"))
+        return Route::Pairing;
+    return std::nullopt;
 }
 void reply(QWebSocket &socket, const QJsonObject &frame) {
     if (socket.state() != QAbstractSocket::ConnectedState)
@@ -92,6 +99,9 @@ struct Endpoint {
     QString name;
     QString epoch;
     qint64 revision{};
+    WebSocketServer::PairingOpen pairing_open{};
+    WebSocketServer::RedeemCode redeem_code{};
+    QHash<QHostAddress, QString> interface_macs{};
     bool valid() const;
     QJsonObject state_frame() const;
 };
@@ -108,17 +118,19 @@ QJsonObject Endpoint::state_frame() const {
             {QStringLiteral("status"), status_name(state.status)},
             {QStringLiteral("data"), snapshot_json(state.snapshot)},
             {QStringLiteral("capabilities"), capabilities_json(state.capabilities)},
-            {QStringLiteral("access"), access_json(service->policy().home_assistant)}};
+            {QStringLiteral("access"), access_json(service->access(origin))}};
 }
 
 class Peer final : public QObject {
   public:
-    Peer(QWebSocket &socket, std::shared_ptr<Endpoint> endpoint, QObject *parent);
+    Peer(QWebSocket &socket, std::shared_ptr<Endpoint> endpoint, Route route, QObject *parent);
     void publish(const QJsonObject &frame);
+    void revoke();
 
   private:
     QWebSocket &socket_;
     std::shared_ptr<Endpoint> endpoint_;
+    Route route_;
     QTimer auth_deadline_;
     QTimer command_deadline_;
     QElapsedTimer requests_;
@@ -129,14 +141,15 @@ class Peer final : public QObject {
 
     void receive(const QString &message);
     void authenticate(const QJsonObject &frame);
+    void pair(const QJsonObject &frame);
     void request(const QJsonObject &frame);
     void command(const QJsonObject &frame, const QString &id);
     void complete(const QString &id, const app::Result &result);
     bool allow_request();
 };
 
-Peer::Peer(QWebSocket &socket, std::shared_ptr<Endpoint> endpoint, QObject *parent)
-    : QObject(parent), socket_(socket), endpoint_(std::move(endpoint)) {
+Peer::Peer(QWebSocket &socket, std::shared_ptr<Endpoint> endpoint, Route route, QObject *parent)
+    : QObject(parent), socket_(socket), endpoint_(std::move(endpoint)), route_(route) {
     socket_.setParent(this);
     socket_.setMaxAllowedIncomingFrameSize(max_frame_bytes);
     socket_.setMaxAllowedIncomingMessageSize(max_frame_bytes);
@@ -170,10 +183,37 @@ void Peer::receive(const QString &message) {
         reject(socket_);
         return;
     }
-    if (authenticated_)
+    if (route_ == Route::Pairing)
+        pair(document.object());
+    else if (authenticated_)
         request(document.object());
     else
         authenticate(document.object());
+}
+bool pairing_frame(const QJsonObject &frame, const QString &device_id) {
+    const auto expected = frame.value("device_id");
+    return frame.size() == 4 && frame.value("type") == "pair" && frame.value("protocol") == 1 &&
+           frame.value("code").isString() && expected.isString() &&
+           (expected.toString().isEmpty() || expected == device_id);
+}
+void Peer::pair(const QJsonObject &frame) {
+    if (!endpoint_->pairing_open || !endpoint_->pairing_open() || !endpoint_->redeem_code ||
+        !pairing_frame(frame, endpoint_->device_id)) {
+        reject(socket_);
+        return;
+    }
+    const auto code = frame.value("code").toString().toUtf8();
+    const auto token = valid_token(code) ? endpoint_->redeem_code(digest(code)) : QByteArray{};
+    if (token.isEmpty()) {
+        reject(socket_);
+        return;
+    }
+    reply(socket_, {{"type", "pair_ok"},
+                    {"protocol", 1},
+                    {"device_id", endpoint_->device_id},
+                    {"name", endpoint_->name},
+                    {"token", QString::fromLatin1(token)}});
+    socket_.close(QWebSocketProtocol::CloseCodeNormal);
 }
 bool auth_frame(const QJsonObject &frame) {
     return frame.size() == 3 && frame.value(QStringLiteral("type")) == QStringLiteral("auth") &&
@@ -182,20 +222,24 @@ bool auth_frame(const QJsonObject &frame) {
 void Peer::authenticate(const QJsonObject &frame) {
     if (!auth_frame(frame) ||
         !matches_token(endpoint_->token_digest, frame.value("token").toString().toUtf8()) ||
-        !read_allowed(endpoint_->service->policy().home_assistant)) {
+        !read_allowed(endpoint_->service->access(origin))) {
         reject(socket_);
         return;
     }
     authenticated_ = true;
     auth_deadline_.stop();
-    reply(socket_, {{QStringLiteral("type"), QStringLiteral("auth_ok")},
-                    {QStringLiteral("protocol"), 1},
-                    {QStringLiteral("device_id"), endpoint_->device_id},
-                    {QStringLiteral("name"), endpoint_->name}});
+    QJsonObject identity{{QStringLiteral("type"), QStringLiteral("auth_ok")},
+                         {QStringLiteral("protocol"), 1},
+                         {QStringLiteral("device_id"), endpoint_->device_id},
+                         {QStringLiteral("name"), endpoint_->name}};
+    const auto mac = endpoint_->interface_macs.value(socket_.localAddress());
+    if (!mac.isEmpty())
+        identity.insert(QStringLiteral("mac_address"), mac);
+    reply(socket_, identity);
 }
 void Peer::request(const QJsonObject &frame) {
     const auto id = frame.value(QStringLiteral("id")).toString();
-    if (!valid_id(id) || !read_allowed(endpoint_->service->policy().home_assistant)) {
+    if (!valid_id(id) || !read_allowed(endpoint_->service->access(origin))) {
         reject(socket_);
         return;
     }
@@ -235,7 +279,7 @@ void Peer::command(const QJsonObject &frame, const QString &id) {
 void Peer::complete(const QString &id, const app::Result &result) {
     pending_ = false;
     command_deadline_.stop();
-    if (read_allowed(endpoint_->service->policy().home_assistant))
+    if (authenticated_ && read_allowed(endpoint_->service->access(origin)))
         reply(socket_, command_reply(id, result));
     else
         reject(socket_);
@@ -243,10 +287,16 @@ void Peer::complete(const QString &id, const app::Result &result) {
 void Peer::publish(const QJsonObject &frame) {
     if (!authenticated_)
         return;
-    if (!read_allowed(endpoint_->service->policy().home_assistant))
+    if (!read_allowed(endpoint_->service->access(origin)))
         reject(socket_);
     else if (subscribed_)
         reply(socket_, frame);
+}
+void Peer::revoke() {
+    if (!authenticated_)
+        return;
+    authenticated_ = false;
+    reject(socket_);
 }
 
 bool tls_ready(const QSslConfiguration &tls) {
@@ -269,12 +319,15 @@ struct WebSocketServer::State {
 
 void WebSocketServer::State::accept(WebSocketServer &owner) {
     while (auto *socket = listener->nextPendingConnection()) {
-        if (peers.size() >= max_peers || !path_allowed(*socket)) {
+        const auto route = route_for(*socket);
+        const bool closed_pairing =
+            route == Route::Pairing && (!endpoint->pairing_open || !endpoint->pairing_open());
+        if (peers.size() >= max_peers || !route || closed_pairing) {
             socket->abort();
             socket->deleteLater();
             continue;
         }
-        auto *peer = new Peer(*socket, endpoint, &owner);
+        auto *peer = new Peer(*socket, endpoint, *route, &owner);
         peers.insert(peer);
         QObject::connect(peer, &QObject::destroyed, &owner, [this, peer] { peers.remove(peer); });
     }
@@ -329,6 +382,20 @@ bool WebSocketServer::listen(const QHostAddress &address, quint16 port, const QS
 bool WebSocketServer::listen_loopback_for_test() {
     close();
     return state_->endpoint->valid() && state_->open(QHostAddress::LocalHost, 0, std::nullopt, *this);
+}
+void WebSocketServer::set_pairing(PairingOpen open, RedeemCode redeem) {
+    state_->endpoint->pairing_open = std::move(open);
+    state_->endpoint->redeem_code = std::move(redeem);
+}
+void WebSocketServer::set_interface_macs(QHash<QHostAddress, QString> macs) {
+    state_->endpoint->interface_macs = std::move(macs);
+}
+void WebSocketServer::set_token_digest(QByteArray verifier) {
+    if (state_->endpoint->token_digest == verifier)
+        return;
+    state_->endpoint->token_digest = std::move(verifier);
+    for (auto *peer : std::as_const(state_->peers))
+        peer->revoke();
 }
 void WebSocketServer::close() {
     state_->listener.reset();

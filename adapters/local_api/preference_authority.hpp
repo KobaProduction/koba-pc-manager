@@ -23,6 +23,14 @@ class PreferenceAuthority final : public QObject {
         if (server_)
             server_->set_remote_network(std::move(network));
     }
+    bool home_assistant_pairing_open() const {
+        return server_ && server_->home_assistant_pairing_open();
+    }
+    void observe_home_assistant_pairing(std::function<void()> changed);
+    bool redeem_home_assistant_code(const QByteArray &code_digest, const QByteArray &token_digest) {
+        return server_ && server_->redeem_home_assistant_code(code_digest, token_digest);
+    }
+    application::remote_control::HomeAssistantSettings home_assistant_settings() const;
     bool owns_authority() const {
         return server_ != nullptr;
     }
@@ -34,6 +42,7 @@ class PreferenceAuthority final : public QObject {
     std::unique_ptr<UiPreferenceStore> store_;
     std::unique_ptr<PreferenceServer> server_;
     PreferenceClient client_;
+    std::function<void()> pairing_changed_;
     QTimer takeover_;
     std::function<application::presets::Catalog()> starter_catalog_;
     QFutureWatcher<application::presets::Catalog> starter_watcher_;

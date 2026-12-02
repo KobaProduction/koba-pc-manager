@@ -3,10 +3,17 @@
     "step": {
       "user": {
         "title": "Подключение RedmiBook Manager",
-        "description": "Введите адрес ноутбука и код подключения, скопированный из RedmiBook Manager.",
+        "description": "Откройте раздел Home Assistant в RedmiBook Manager и оставьте его открытым, пока вводите адрес ноутбука и код подключения.",
         "data": {
           "host": "Имя хоста или IP-адрес",
           "port": "Порт",
+          "pairing_code": "Код подключения"
+        }
+      },
+      "discovery_confirm": {
+        "title": "Подключить обнаруженный RedmiBook",
+        "description": "Ноутбук по адресу {host}. Откройте раздел Home Assistant в RedmiBook Manager, создайте код и оставьте раздел открытым, пока вводите его здесь.",
+        "data": {
           "pairing_code": "Код подключения"
         }
       },
@@ -31,12 +38,15 @@
     },
     "error": {
       "cannot_connect": "Не удалось подключиться. Проверьте адрес ноутбука, порт и включено ли подключение Home Assistant в RedmiBook Manager.",
-      "invalid_auth": "Код отклонён. Скопируйте актуальный код подключения из RedmiBook Manager.",
+      "invalid_auth": "Код отклонён. Оставьте раздел Home Assistant открытым в RedmiBook Manager и создайте новый код.",
       "invalid_host": "Введите корректное имя хоста или IP-адрес.",
-      "invalid_pairing_code": "Вставьте полный код подключения из RedmiBook Manager."
+      "invalid_pairing_code": "Вставьте полный код подключения из RedmiBook Manager.",
+      "pairing_unavailable": "Не удалось подключиться. Откройте раздел Home Assistant в RedmiBook Manager и проверьте, что ноутбук доступен.",
+      "already_paired": "Этот ноутбук уже подключён. Чтобы изменить подключение, откройте настройки существующей интеграции."
     },
     "abort": {
       "already_configured": "Этот ноутбук уже настроен.",
+      "invalid_discovery": "В объявлении ноутбука отсутствует доступный адрес или идентификатор устройства.",
       "wrong_device": "По этому адресу находится другой ноутбук.",
       "reauth_successful": "Код подключения обновлён.",
       "reconfigure_successful": "Настройки подключения обновлены."

@@ -31,7 +31,9 @@ MAX_FRAME = 64 * 1024
 HANDSHAKE_TIMEOUT = 8
 COMMAND_TIMEOUT = 12
 DEVICE_ID = re.compile(r"[A-Za-z0-9_-]{1,128}")
+PAIRING_TOKEN = re.compile(r"[A-Za-z0-9_-]{43}")
 DNS_LABEL = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?")
+MAC_ADDRESS = re.compile(r"(?:[0-9a-f]{2}:){5}[0-9a-f]{2}")
 
 
 class ConnectionFailed(Exception):
@@ -60,6 +62,7 @@ class Identity:
 
     device_id: str
     name: str
+    mac_address: str | None = None
 
 
 @dataclass(frozen=True)
@@ -159,6 +162,27 @@ async def _subscribe(socket: ClientWebSocketResponse) -> Snapshot:
     return Snapshot.from_frame(reply)
 
 
+def _identity(frame: dict[str, Any], reply_type: str, expected_id: str | None) -> Identity:
+    device_id, name = frame.get("device_id"), frame.get("name")
+    if not (
+        frame.get("type") == reply_type
+        and type(frame.get("protocol")) is int
+        and frame.get("protocol") == PROTOCOL
+        and isinstance(device_id, str)
+        and DEVICE_ID.fullmatch(device_id)
+        and isinstance(name, str)
+        and 0 < len(name) <= 128
+    ):
+        raise InvalidProtocol("Invalid device identity")
+    if expected_id is not None and device_id != expected_id:
+        raise InvalidProtocol("Unexpected device identity")
+    raw_mac = frame.get("mac_address")
+    mac = raw_mac.lower().replace("-", ":") if isinstance(raw_mac, str) else ""
+    if not MAC_ADDRESS.fullmatch(mac) or mac == "00:00:00:00:00:00" or int(mac[:2], 16) & 1:
+        mac = None
+    return Identity(device_id, name, mac)
+
+
 class LaptopClient:
     """Own one authenticated subscription and at most one pending command."""
 
@@ -190,6 +214,30 @@ class LaptopClient:
             await self.disconnect()
             raise
 
+    async def pair(self, code: str, expected_id: str | None = None) -> tuple[Identity, str]:
+        """Exchange a one-time code over TLS for a persistent access credential."""
+        if not isinstance(self._tls, Fingerprint) or not PAIRING_TOKEN.fullmatch(code):
+            raise AuthenticationFailed
+        url = self._url.with_path("/redmibook/v1/pair")
+        try:
+            async with asyncio.timeout(HANDSHAKE_TIMEOUT), self._session.ws_connect(
+                url, ssl=self._tls, max_msg_size=MAX_FRAME
+            ) as socket:
+                await socket.send_json(
+                    {"type": "pair", "protocol": PROTOCOL, "device_id": expected_id or "",
+                     "code": code}
+                )
+                frame = await _frame(socket)
+        except ServerFingerprintMismatch as err:
+            raise AuthenticationFailed("Laptop certificate changed") from err
+        except (TimeoutError, ClientError, OSError) as err:
+            raise ConnectionFailed("Pairing is unavailable") from err
+        identity = _identity(frame, "pair_ok", expected_id)
+        token = frame.get("token")
+        if not isinstance(token, str) or not PAIRING_TOKEN.fullmatch(token) or token == code:
+            raise InvalidProtocol("Invalid pairing reply")
+        return identity, token
+
     async def _connect(self, expected_id: str | None) -> None:
         socket = await self._session.ws_connect(
             self._url, ssl=self._tls, heartbeat=20, max_msg_size=MAX_FRAME
@@ -201,21 +249,9 @@ class LaptopClient:
         frame = await _frame(socket)
         if frame.get("type") in ("auth_error", "auth_denied") or frame.get("status") == "denied":
             raise AuthenticationFailed
-        device_id, name = frame.get("device_id"), frame.get("name")
-        if not (
-            frame.get("type") == "auth_ok"
-            and type(frame.get("protocol")) is int
-            and frame.get("protocol") == PROTOCOL
-            and isinstance(device_id, str)
-            and DEVICE_ID.fullmatch(device_id)
-            and isinstance(name, str)
-            and 0 < len(name) <= 128
-        ):
-            raise InvalidProtocol("Invalid device identity")
-        if expected_id is not None and device_id != expected_id:
-            raise InvalidProtocol("Unexpected device identity")
+        identity = _identity(frame, "auth_ok", expected_id)
         snapshot = await _subscribe(socket)
-        self.identity = Identity(device_id, name)
+        self.identity = identity
         self.snapshot = snapshot
         self.on_change()
 

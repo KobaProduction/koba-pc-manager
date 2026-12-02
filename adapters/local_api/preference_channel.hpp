@@ -1,5 +1,6 @@
 #pragma once
 #include "adapters/storage/ui_preferences/store.hpp"
+#include <QDeadlineTimer>
 #include <QLocalServer>
 #include <QLocalSocket>
 #include <QPointer>
@@ -15,6 +16,9 @@ class PreferenceServer final : public QObject {
     void broadcast();
     void set_home_assistant_fingerprint(QString fingerprint);
     void set_remote_network(application::remote_control::NetworkStatus network);
+    bool home_assistant_pairing_open() const;
+    void observe_home_assistant_pairing(std::function<void()> changed);
+    bool redeem_home_assistant_code(const QByteArray &code_digest, const QByteArray &token_digest);
 
   private:
     UiPreferenceStore &store_;
@@ -23,6 +27,14 @@ class PreferenceServer final : public QObject {
     QSet<QLocalSocket *> peers_;
     QString home_assistant_fingerprint_;
     application::remote_control::NetworkStatus network_;
+    QPointer<QLocalSocket> pairing_owner_;
+    QByteArray pairing_digest_;
+    QDeadlineTimer pairing_deadline_;
+    std::function<void()> pairing_changed_;
+    void close_pairing(QLocalSocket *owner = nullptr);
+    bool apply_pairing(QLocalSocket &socket, const QJsonObject &object);
+    bool set_pairing_open(QLocalSocket &socket, bool open);
+    bool issue_pairing_code(QLocalSocket &socket, const QByteArray &hash);
     void accept();
     void handle(QLocalSocket *socket);
     bool handle_frame(QLocalSocket *socket, const QJsonObject &object);
@@ -44,6 +56,8 @@ class PreferenceClient final : public QObject, public application::PreferencePor
     application::remote_control::NetworkStatus remote_network() const override {
         return network_;
     }
+    bool set_home_assistant_pairing_open(bool open) override;
+    bool issue_home_assistant_pairing_code(std::string_view digest) override;
     void on_connection_failure(std::function<void()> handler) {
         recovery_ = std::move(handler);
     }

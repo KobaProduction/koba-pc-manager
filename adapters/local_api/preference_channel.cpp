@@ -5,10 +5,23 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <algorithm>
+#include <chrono>
 
 namespace manager::adapters {
 namespace {
 constexpr qint64 frame_limit = 131072;
+constexpr auto pairing_code_lifetime = std::chrono::minutes(5);
+bool matches_pairing_digest(const QByteArray &issued, const QByteArray &received) {
+    if (issued.size() != 32 || received.size() != issued.size())
+        return false;
+    unsigned int difference{};
+    for (qsizetype index = 0; index < issued.size(); ++index) {
+        const auto left = static_cast<unsigned int>(static_cast<unsigned char>(issued[index]));
+        const auto right = static_cast<unsigned int>(static_cast<unsigned char>(received[index]));
+        difference |= left ^ right;
+    }
+    return difference == 0;
+}
 QByteArray frame(QJsonObject object) {
     object.insert("protocol", 1);
     object.insert("version", manager::application::build_identity::version);
@@ -56,6 +69,7 @@ void PreferenceServer::accept() {
         peers_.insert(socket);
         connect(socket, &QLocalSocket::readyRead, this, [this, socket] { handle(socket); });
         connect(socket, &QLocalSocket::disconnected, this, [this, socket] {
+            close_pairing(socket);
             peers_.remove(socket);
             socket->deleteLater();
         });
@@ -93,6 +107,8 @@ void PreferenceServer::set_remote_network(application::remote_control::NetworkSt
     }
 }
 void PreferenceServer::broadcast() {
+    if (pairing_owner_ && !home_assistant_pairing_open())
+        close_pairing();
     const auto peers = peers_;
     for (auto *peer : peers)
         if (peer->property("qualified").toBool())
@@ -125,7 +141,64 @@ bool PreferenceServer::handle_frame(QLocalSocket *socket, const QJsonObject &obj
         socket->abort();
         return false;
     }
-    send(socket, id, apply(object));
+    const auto op = object.value("op");
+    const bool pairing = op == "haPairingOpen" || op == "haPairingCode";
+    send(socket, id, pairing ? apply_pairing(*socket, object) : apply(object));
+    return true;
+}
+void PreferenceServer::observe_home_assistant_pairing(std::function<void()> changed) {
+    pairing_changed_ = std::move(changed);
+}
+bool PreferenceServer::home_assistant_pairing_open() const {
+    if (!pairing_owner_ || pairing_owner_->state() != QLocalSocket::ConnectedState)
+        return false;
+    const auto current = store_.read();
+    return current && current->home_assistant.enabled;
+}
+void PreferenceServer::close_pairing(QLocalSocket *owner) {
+    if (!pairing_owner_ || (owner && owner != pairing_owner_))
+        return;
+    pairing_owner_.clear();
+    pairing_digest_.clear();
+    if (pairing_changed_)
+        pairing_changed_();
+}
+bool PreferenceServer::apply_pairing(QLocalSocket &socket, const QJsonObject &object) {
+    if (object.value("op") == "haPairingCode")
+        return issue_pairing_code(socket, object.value("digest").toString().toLatin1());
+    const auto open = object.value("open");
+    return open.isBool() && set_pairing_open(socket, open.toBool());
+}
+bool PreferenceServer::set_pairing_open(QLocalSocket &socket, bool open) {
+    if (!open) {
+        close_pairing(&socket);
+        return true;
+    }
+    const auto current = store_.read();
+    if (!current || !current->home_assistant.enabled || (pairing_owner_ && pairing_owner_ != &socket))
+        return false;
+    if (!pairing_owner_) {
+        pairing_owner_ = &socket;
+        if (pairing_changed_)
+            pairing_changed_();
+    }
+    return true;
+}
+bool PreferenceServer::issue_pairing_code(QLocalSocket &socket, const QByteArray &hash) {
+    if (pairing_owner_ != &socket || !home_assistant_pairing_open() ||
+        !application::remote_control::is_lower_hex(hash.toStdString(), 64))
+        return false;
+    pairing_digest_ = QByteArray::fromHex(hash);
+    pairing_deadline_ = QDeadlineTimer(pairing_code_lifetime, Qt::PreciseTimer);
+    return true;
+}
+bool PreferenceServer::redeem_home_assistant_code(const QByteArray &code_digest,
+                                                  const QByteArray &token_digest) {
+    if (!home_assistant_pairing_open() || pairing_deadline_.hasExpired() ||
+        !matches_pairing_digest(pairing_digest_, code_digest) ||
+        !store_.update_home_assistant_verifier(token_digest))
+        return false;
+    pairing_digest_.clear();
     return true;
 }
 bool PreferenceServer::apply(const QJsonObject &object) {
@@ -147,8 +220,7 @@ bool PreferenceServer::apply(const QJsonObject &object) {
                               "autoUpdates",       "roundedCorners", "osdSound",
                               "refreshCycleRates", "fnSAction",      "vendorKeyAction",
                               "batteryIntervalMs", "traySections",   "trayPresets",
-                              "osdEnabled",        "homeAssistant",  "mcp",
-                              "homeAssistantUrl"};
+                              "osdEnabled",        "homeAssistant",  "mcp"};
     return allowed.contains(key) &&
            store_.update(key.toStdString(), object.value("value").toString().toStdString());
 }
@@ -288,6 +360,13 @@ bool PreferenceClient::update(std::string_view key, std::string_view value) {
     return request({{"op", "update"},
                     {"key", QString::fromUtf8(key.data(), static_cast<qsizetype>(key.size()))},
                     {"value", QString::fromUtf8(value.data(), static_cast<qsizetype>(value.size()))}});
+}
+bool PreferenceClient::set_home_assistant_pairing_open(bool open) {
+    return request({{"op", "haPairingOpen"}, {"open", open}});
+}
+bool PreferenceClient::issue_home_assistant_pairing_code(std::string_view digest) {
+    return request({{"op", "haPairingCode"},
+                    {"digest", QString::fromLatin1(digest.data(), static_cast<qsizetype>(digest.size()))}});
 }
 bool PreferenceClient::reset_defaults() {
     return request({{"op", "reset"}});

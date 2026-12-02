@@ -11,17 +11,25 @@ from aiohttp import ClientSession, DummyCookieJar, Fingerprint
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_HOST, CONF_PORT, CONF_TOKEN
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.aiohttp_client import async_create_clientsession
 
 from .client import (
     AuthenticationFailed,
     ConnectionFailed,
+    Identity,
     LaptopClient,
     endpoint,
     reject_redirect,
     tls_context,
 )
-from .const import CONF_SERVER_FINGERPRINT, CONF_TRUSTED_CA
+from .const import (
+    CONF_DEVICE_NAME,
+    CONF_SERVER_FINGERPRINT,
+    CONF_TRUSTED_CA,
+    DOMAIN,
+    LEGACY_DEVICE_NAME,
+)
 
 
 class Runtime:
@@ -53,12 +61,42 @@ class Runtime:
             self.hass, self._listen(entry), "RedmiBook Manager local push"
         )
 
+    async def connect(self, entry: RedmiBookEntry) -> None:
+        """Connect to the configured identity and synchronize the device registry."""
+        await self.client.connect(entry.unique_id)
+        identity = self.client.identity
+        if identity is None:
+            raise ConnectionFailed("Laptop identity is unavailable")
+        previous = entry.data.get(CONF_DEVICE_NAME, LEGACY_DEVICE_NAME)
+        if entry.data.get(CONF_DEVICE_NAME) != identity.name:
+            title = identity.name if entry.title == previous else entry.title
+            self.hass.config_entries.async_update_entry(
+                entry, title=title, data={**entry.data, CONF_DEVICE_NAME: identity.name}
+            )
+        self._sync_device(entry, identity)
+
+    @callback
+    def _sync_device(self, entry: RedmiBookEntry, identity: Identity) -> None:
+        registry = dr.async_get(self.hass)
+        device = registry.async_get_or_create(
+            config_entry_id=entry.entry_id,
+            identifiers={(DOMAIN, identity.device_id)},
+            name=identity.name,
+        )
+        # A MAC is a hint for DHCP discovery. Never merge two registry devices by MAC.
+        if identity.mac_address is not None:
+            connection = (dr.CONNECTION_NETWORK_MAC, identity.mac_address)
+            if connection not in device.connections and registry.async_get_device(
+                connections={connection}
+            ) is None:
+                registry.async_update_device(device.id, merge_connections={connection})
+
     async def _listen(self, entry: RedmiBookEntry) -> None:
         delay = 1
         while True:
             try:
                 if self.client.snapshot is None:
-                    await self.client.connect(entry.unique_id)
+                    await self.connect(entry)
                     delay = 1
                 await self.client.listen()
             except AuthenticationFailed:

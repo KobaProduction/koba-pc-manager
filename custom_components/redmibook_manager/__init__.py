@@ -26,7 +26,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: RedmiBookEntry) -> bool:
     except (ValueError, ssl.SSLError) as err:
         raise ConfigEntryNotReady("Invalid RedmiBook Manager TLS configuration") from err
     try:
-        await runtime.client.connect(entry.unique_id)
+        await runtime.connect(entry)
         entry.runtime_data = runtime
         await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
         runtime.start(entry)

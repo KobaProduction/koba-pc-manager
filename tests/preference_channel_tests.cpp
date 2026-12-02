@@ -3,6 +3,7 @@
 #include "presentation/common/preferences.hpp"
 #include <QApplication>
 #include <QEventLoop>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QProcess>
 #include <QTemporaryDir>
@@ -302,10 +303,10 @@ class AuthorityCase {
     PreferenceClient second_;
     ObserverProcess observer_;
 };
-QJsonObject connection(int port, QChar digest_char) {
+QJsonObject connection(int port, QChar digest_char, bool allow_lock = true) {
     return {{"enabled", true},
             {"control", true},
-            {"allow_lock", true},
+            {"allow_lock", allow_lock},
             {"allow_shutdown", false},
             {"port", port},
             {"certificate", "test-certificate.pem"},
@@ -317,9 +318,14 @@ std::string encoded(const QJsonObject &object) {
 }
 bool saved_scopes(const UiPreferenceStore &store) {
     const auto state = store.read();
-    return state && state->home_assistant.enabled && state->home_assistant.read && state->mcp.enabled &&
-           !state->mcp.read && state->mcp.port == 9172 && state->mcp.allow_lock &&
-           !state->mcp.allow_shutdown && state->home_assistant.token_digest != state->mcp.token_digest;
+    if (!state || !state->home_assistant.enabled || !state->home_assistant.read ||
+        state->home_assistant.allow_lock || !state->mcp.enabled || state->mcp.port != 9172 ||
+        state->mcp.anonymous || state->mcp.tokens.size() != 1)
+        return false;
+    const auto &legacy = state->mcp.tokens.front();
+    return state->mcp.token_digest.empty() && legacy.id == "legacy" &&
+           legacy.digest == std::string(64, 'b') && !legacy.access.read && legacy.access.control &&
+           legacy.access.allow_lock && !legacy.access.allow_shutdown;
 }
 bool reject_remote_conflicts(PreferenceClient &client, const UiPreferenceStore &store, QJsonObject proposed) {
     auto home_assistant = connection(9171, 'a');
@@ -334,12 +340,22 @@ bool reject_remote_conflicts(PreferenceClient &client, const UiPreferenceStore &
     return rejects_update(client, "mcp", encoded(proposed)) && saved_scopes(store) &&
            !store.snapshot().contains("test-raw-token");
 }
-bool remembers_home_assistant_server(PreferenceClient &client) {
-    constexpr auto server = "http://homeassistant.local:8123";
-    return client.update("homeAssistantUrl", server) && await(client, [&] {
-               const auto saved = client.read();
-               return saved && saved->home_assistant_url == server;
-           });
+bool pairing_code_contract(PreferenceServer &server, PreferenceClient &client,
+                           const UiPreferenceStore &store) {
+    const QByteArray code(32, 'c');
+    const QByteArray token(32, 'd');
+    if (server.redeem_home_assistant_code(code, token) || !client.set_home_assistant_pairing_open(true) ||
+        !await(client, [&] { return server.home_assistant_pairing_open(); }) ||
+        !client.issue_home_assistant_pairing_code(code.toHex().toStdString()))
+        return false;
+    bool redeemed{};
+    if (!await(client,
+               [&] { return redeemed || (redeemed = server.redeem_home_assistant_code(code, token)); }))
+        return false;
+    const auto saved = store.read();
+    return saved && saved->home_assistant.token_digest == token.toHex().toStdString() &&
+           !server.redeem_home_assistant_code(code, token) && client.set_home_assistant_pairing_open(false) &&
+           await(client, [&] { return !server.home_assistant_pairing_open(); });
 }
 bool apply_mcp_settings(PreferenceClient &client, const QJsonObject &settings) {
     return client.update("mcp", encoded(settings)) && await(client, [&] {
@@ -347,10 +363,31 @@ bool apply_mcp_settings(PreferenceClient &client, const QJsonObject &settings) {
                return saved && saved->mcp.enabled;
            });
 }
+bool save_local_anonymous_mcp(PreferenceClient &client, QJsonObject settings) {
+    settings.insert("token_digest", "");
+    settings.insert("anonymous", true);
+    settings.insert("tokens", QJsonArray{QJsonObject{{"id", "legacy"},
+                                                     {"name", "Kept connection"},
+                                                     {"digest", QString(64, 'b')},
+                                                     {"read", false},
+                                                     {"control", true},
+                                                     {"allow_lock", true},
+                                                     {"allow_shutdown", false}}});
+    settings.insert("lan", true);
+    if (!rejects_update(client, "mcp", encoded(settings)))
+        return false;
+    settings.insert("lan", false);
+    return client.update("mcp", encoded(settings)) && await(client, [&] {
+               const auto snapshot = client.read();
+               return snapshot && snapshot->mcp.anonymous && !snapshot->mcp.lan &&
+                      snapshot->mcp.tokens.size() == 1 &&
+                      snapshot->mcp.tokens.front().name == "Kept connection";
+           });
+}
 
 bool remote_settings_contract(const TestAddress &address) {
     UiPreferenceStore store(address.directory, true);
-    if (!store.update("homeAssistant", encoded(connection(9171, 'a'))))
+    if (!store.update("homeAssistant", encoded(connection(9171, 'a', false))))
         return false;
     PreferenceServer server(store, address.endpoint);
     PreferenceClient writer(address.endpoint), stale(address.endpoint);
@@ -365,7 +402,8 @@ bool remote_settings_contract(const TestAddress &address) {
     auto stale_write = proposed;
     stale_write.insert("allow_shutdown", true);
     return rejects_update(stale, "mcp", encoded(stale_write)) && saved_scopes(store) &&
-           reject_remote_conflicts(stale, store, proposed) && remembers_home_assistant_server(writer);
+           reject_remote_conflicts(stale, store, proposed) && pairing_code_contract(server, writer, store) &&
+           save_local_anonymous_mcp(writer, proposed);
 }
 bool additional_contracts(const QString &endpoint) {
     QTemporaryDir recovery, handover, mismatch, remote;

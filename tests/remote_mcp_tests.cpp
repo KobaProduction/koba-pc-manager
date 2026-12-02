@@ -22,10 +22,12 @@ class Gateway final : public app::GatewayPort {
     int shutdowns{};
     app::Completion pending;
     bool defer{};
+    bool audio_supported{};
     app::Capabilities capabilities() const override {
         app::Capabilities value;
         value.status = app::Status::Confirmed;
         value.lock = value.shutdown = value.brightness = true;
+        value.volume = value.mute = value.media_next = audio_supported;
         return value;
     }
     app::Snapshot snapshot() const override {
@@ -185,6 +187,22 @@ void invalid_input_never_dispatches() {
     require(payload(invalid).value(u"status").toString() == u"invalid_request" && fixture.gateway->locks == 0,
             "Mutating calls require a valid operation id");
 }
+void scoped_tools() {
+    Setup fixture;
+    fixture.gateway->audio_supported = true;
+    fixture.service->set_policy(
+        mcp_policy({.enabled = true, .device_permissions = app::device_permission(app::Grant::Media)}));
+    require(!listing(fixture.dispatcher, u"redmibook_media_next").isEmpty() &&
+                listing(fixture.dispatcher, u"redmibook_set_volume").isEmpty() &&
+                listing(fixture.dispatcher, u"redmibook_set_mute").isEmpty() &&
+                listing(fixture.dispatcher, u"redmibook_status").isEmpty(),
+            "Playback-only MCP connection lists playback tools and no volume or read tools");
+    const QJsonObject arguments{{"operation_id", uuid}, {"percent", 20}};
+    require(payload(tool_call(fixture.dispatcher, QStringLiteral("redmibook_set_volume"), arguments))
+                    .value(u"status")
+                    .toString() == u"denied",
+            "Calling a hidden volume tool is denied");
+}
 void destroyed_dispatcher_releases_reply() {
     auto gateway = std::make_shared<Gateway>();
     gateway->defer = true;
@@ -209,5 +227,6 @@ int main(int argc, char *argv[]) {
     controls_and_telemetry_are_separate();
     mutating_request_replay();
     invalid_input_never_dispatches();
+    scoped_tools();
     destroyed_dispatcher_releases_reply();
 }
