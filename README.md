@@ -59,7 +59,7 @@ model or BIOS version is not automatically compatible. Unsupported features are
 omitted from the capability catalog; a failed operation is reported separately.
 Firmware settings and actual battery charging behavior remain distinct observations.
 
-Download the matching package from [Releases](https://github.com/KobaProduction/redmibook-manager/releases).
+Download the matching package from [Releases](https://github.com/KobaProduction/koba-pc-manager/releases).
 Windows x86_64 provides an NSIS installer and portable ZIP; Linux x86_64 provides
 DEB and tar.gz builds. Development packages are unsigned alpha builds.
 
@@ -126,4 +126,4 @@ and [release policy](docs/releasing.md).
 
 [Documentation index](docs/README.md) · [MIT license](LICENSE) ·
 [Third-party notices](packaging/THIRD_PARTY_NOTICES.md) ·
-[Issues](https://github.com/KobaProduction/redmibook-manager/issues)
+[Issues](https://github.com/KobaProduction/koba-pc-manager/issues)

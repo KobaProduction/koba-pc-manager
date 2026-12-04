@@ -35,7 +35,7 @@ Pane {
             RowLayout {
                 Layout.fillWidth: true
                 Label { text: qsTr("Developer: %1").arg("Koba Production"); Layout.fillWidth: true }
-                Button { text: qsTr("GitHub repository"); onClicked: Qt.openUrlExternally("https://github.com/KobaProduction/redmibook-manager") }
+                Button { text: qsTr("GitHub repository"); onClicked: Qt.openUrlExternally("https://github.com/KobaProduction/koba-pc-manager") }
             }
             Surface {
                 cornerRadius: root.manager.cornerRadius

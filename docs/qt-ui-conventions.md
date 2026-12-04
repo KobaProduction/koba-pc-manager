@@ -39,7 +39,7 @@ broadcasts live UI-language changes. Explicit switching en/ru always works live.
 | apps/<graphical role> | Creates/injects controllers; restores preferences before creating UI |
 
 ui_preferences is a supporting application module, not a new rich domain/aggregate.
-The primary application is Redmibook Manager; Settings is one section, not its name.
+The primary application is Koba PC Manager. Settings is one section of the application.
 Controllers are composition-owned Qt adapters, not mutable global Settings singletons.
 Expose registered Qt/QML types with observable properties; inject them explicitly.
 Preference IDs are stable values: language system/en/ru and appearance system/light/dark.

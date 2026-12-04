@@ -25,7 +25,7 @@ unrestricted charge thresholds and GPU controls are not advertised features.
 The full local gate is `verify`: build, formatting, clang-tidy, QML warnings,
 architecture/include checks and CTest. CI additionally covers Windows/Linux
 Debug/Release, framework-independent core and deployed packages. Consult the actual
-[workflow run](https://github.com/KobaProduction/redmibook-manager/actions) for a
+[workflow run](https://github.com/KobaProduction/koba-pc-manager/actions) for a
 published commit; documentation alone never establishes passing CI.
 
 [Firmware evidence](hardware-investigation.md) records qualification chronology.

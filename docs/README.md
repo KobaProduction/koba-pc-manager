@@ -28,4 +28,4 @@ Technical contracts are maintained in English as the shared source of truth.
   [Windows installation](windows-installation.md), [releases](releasing.md).
 
 Implementation details belong to source. Mutable bugs and feature requests belong
-in [Issues](https://github.com/KobaProduction/redmibook-manager/issues).
+in [Issues](https://github.com/KobaProduction/koba-pc-manager/issues).

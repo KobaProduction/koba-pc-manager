@@ -60,7 +60,7 @@
 показываются отдельно. Подтверждение настройки прошивки не доказывает физическую
 остановку зарядки во всех условиях.
 
-Пакеты доступны в [Releases](https://github.com/KobaProduction/redmibook-manager/releases):
+Пакеты доступны в [Releases](https://github.com/KobaProduction/koba-pc-manager/releases):
 Windows x86_64 — установщик NSIS и переносимый ZIP; Linux x86_64 — DEB и tar.gz.
 Разрабатываемая версия публикуется как неподписанная alpha-сборка.
 

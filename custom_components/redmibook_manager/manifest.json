@@ -6,10 +6,10 @@
   "config_flow": true,
   "dependencies": ["zeroconf"],
   "dhcp": [{"registered_devices": true}],
-  "documentation": "https://github.com/KobaProduction/redmibook-manager/blob/main/docs/remote-control.md",
+  "documentation": "https://github.com/KobaProduction/koba-pc-manager/blob/main/docs/remote-control.md",
   "integration_type": "device",
   "iot_class": "local_push",
-  "issue_tracker": "https://github.com/KobaProduction/redmibook-manager/issues",
+  "issue_tracker": "https://github.com/KobaProduction/koba-pc-manager/issues",
   "version": "1.0.0",
   "zeroconf": ["_redmibook._tcp.local."]
 }

@@ -25,7 +25,7 @@ GPU не заявлены как реализованные функции.
 Полный локальный `verify` включает сборку, форматирование, clang-tidy, QML,
 архитектурные проверки и CTest. CI дополнительно проверяет Windows/Linux
 Debug/Release, ядро без Qt и развёрнутые пакеты. Для опубликованного коммита
-смотрите фактический [запуск CI](https://github.com/KobaProduction/redmibook-manager/actions).
+смотрите фактический [запуск CI](https://github.com/KobaProduction/koba-pc-manager/actions).
 Наличие документации не доказывает успешную сборку.
 
 [Исследование прошивки](hardware-investigation.md) содержит хронологию проверки;

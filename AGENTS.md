@@ -1,4 +1,4 @@
-# Redmibook Manager — agent entry point
+# Koba PC Manager — agent entry point
 
 Native C++20 / Qt 6.10.2 / QML application for Windows and Linux. No WebView.
 The owner directs the product; agents implement, build and verify it.
@@ -99,7 +99,7 @@ This instruction overrides the delegated Reviewer requirement while it remains a
   command allowlist for qualified charge and performance policies. User-scoped
   audio/display controls and vendor-key capture belong to the resident session.
   Unknown native write outcomes block subsequent firmware writes pending reconciliation.
-- The main UI is Redmibook Manager; Settings is one section. Left-clicking tray opens
+- The main UI is Koba PC Manager. Settings is one section. Left-clicking tray opens
   its mini-dashboard; right-click opens its menu. Its controls project observed device
   state and use the same qualified application ports as Manager. OSD belongs at the top left.
 - Windows setup is elevated and machine-wide: Program Files/Koba Production/Redmibook Manager.
