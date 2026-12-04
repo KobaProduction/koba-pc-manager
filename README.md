@@ -1,10 +1,13 @@
-# RedmiBook Manager
+# Koba PC Manager
+
+<img src="presentation/assets/app-icon.svg" width="64" alt="Koba PC Manager logo" align="right">
 
 [English](README.md) · [Русский](README.ru.md)
 
-Native laptop controls for **Xiaomi Redmi Book Pro 16 2024**, built with C++20,
-Qt 6.10.2 and QML. Version **1.1.5**. Windows is the tested platform; Linux has
-build/package infrastructure but has not received deep desktop or hardware acceptance.
+Native computer manager built with C++20, Qt 6.10.2 and QML. System controls come
+from OS adapters. Hardware features depend on the machine, with **Xiaomi Redmi Book
+Pro 16 2024** as the first verified hardware target on Windows. Linux builds and packages
+are available, with desktop and hardware verification still pending.
 No WebView, cloud account or usage telemetry is required.
 
 ## Features

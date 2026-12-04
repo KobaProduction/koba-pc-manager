@@ -1,7 +1,12 @@
 #include "presentation/about_model.hpp"
+#include "application/runtime/build_identity.hpp"
 #include <QFile>
 #include <QtConcurrentRun>
 namespace manager::presentation {
+QString AboutModel::productName() const {
+    return QString::fromLatin1(application::build_identity::product_name);
+}
+
 AboutModel::AboutModel(std::shared_ptr<const application::DeviceProfilePort> source, Preferences &preferences)
     : AboutModel(application::DeviceProfile{.status = application::ProfileReadStatus::Failed}, preferences) {
     loading_ = true;

@@ -2,8 +2,8 @@
   "config": {
     "step": {
       "user": {
-        "title": "Подключение RedmiBook Manager",
-        "description": "Откройте раздел Home Assistant в RedmiBook Manager и оставьте его открытым, пока вводите адрес ноутбука и код подключения.",
+        "title": "Подключение Koba PC Manager",
+        "description": "Откройте раздел Home Assistant в Koba PC Manager и оставьте его открытым, пока вводите адрес компьютера и код подключения.",
         "data": {
           "host": "Имя хоста или IP-адрес",
           "port": "Порт",
@@ -11,15 +11,15 @@
         }
       },
       "discovery_confirm": {
-        "title": "Подключить обнаруженный RedmiBook",
-        "description": "Ноутбук по адресу {host}. Откройте раздел Home Assistant в RedmiBook Manager, создайте код и оставьте раздел открытым, пока вводите его здесь.",
+        "title": "Подключить обнаруженный компьютер",
+        "description": "Компьютер по адресу {host}. Откройте раздел Home Assistant в Koba PC Manager, создайте код и оставьте раздел открытым, пока вводите его здесь.",
         "data": {
           "pairing_code": "Код подключения"
         }
       },
       "reconfigure": {
-        "title": "Настройка RedmiBook Manager",
-        "description": "Обновите адрес ноутбука или введите новый код подключения.",
+        "title": "Настройка Koba PC Manager",
+        "description": "Обновите адрес компьютера или введите новый код подключения.",
         "data": {
           "host": "Имя хоста или IP-адрес",
           "port": "Порт",
@@ -27,8 +27,8 @@
         }
       },
       "reauth_confirm": {
-        "title": "Обновление доступа к RedmiBook Manager",
-        "description": "Скопируйте новый код подключения в RedmiBook Manager и введите его здесь.",
+        "title": "Обновление доступа к Koba PC Manager",
+        "description": "Скопируйте новый код подключения в Koba PC Manager и введите его здесь.",
         "data": {
           "host": "Имя хоста или IP-адрес",
           "port": "Порт",
@@ -37,17 +37,17 @@
       }
     },
     "error": {
-      "cannot_connect": "Не удалось подключиться. Проверьте адрес ноутбука, порт и включено ли подключение Home Assistant в RedmiBook Manager.",
-      "invalid_auth": "Код отклонён. Оставьте раздел Home Assistant открытым в RedmiBook Manager и создайте новый код.",
+      "cannot_connect": "Не удалось подключиться. Проверьте адрес компьютера, порт и включено ли подключение Home Assistant в Koba PC Manager.",
+      "invalid_auth": "Код отклонён. Оставьте раздел Home Assistant открытым в Koba PC Manager и создайте новый код.",
       "invalid_host": "Введите корректное имя хоста или IP-адрес.",
-      "invalid_pairing_code": "Вставьте полный код подключения из RedmiBook Manager.",
-      "pairing_unavailable": "Не удалось подключиться. Откройте раздел Home Assistant в RedmiBook Manager и проверьте, что ноутбук доступен.",
-      "already_paired": "Этот ноутбук уже подключён. Чтобы изменить подключение, откройте настройки существующей интеграции."
+      "invalid_pairing_code": "Вставьте полный код подключения из Koba PC Manager.",
+      "pairing_unavailable": "Не удалось подключиться. Откройте раздел Home Assistant в Koba PC Manager и проверьте, что компьютер доступен.",
+      "already_paired": "Этот компьютер уже подключён. Чтобы изменить подключение, откройте настройки существующей интеграции."
     },
     "abort": {
-      "already_configured": "Этот ноутбук уже настроен.",
-      "invalid_discovery": "В объявлении ноутбука отсутствует доступный адрес или идентификатор устройства.",
-      "wrong_device": "По этому адресу находится другой ноутбук.",
+      "already_configured": "Этот компьютер уже настроен.",
+      "invalid_discovery": "В объявлении компьютера отсутствует доступный адрес или идентификатор устройства.",
+      "wrong_device": "По этому адресу находится другой компьютер.",
       "reauth_successful": "Код подключения обновлён.",
       "reconfigure_successful": "Настройки подключения обновлены."
     }
@@ -58,7 +58,7 @@
         "name": "Заблокировать сеанс"
       },
       "shutdown": {
-        "name": "Выключить ноутбук"
+        "name": "Выключить компьютер"
       }
     },
     "number": {
@@ -115,19 +115,19 @@
   },
   "exceptions": {
     "denied": {
-      "message": "Это действие не разрешено в RedmiBook Manager."
+      "message": "Это действие не разрешено в Koba PC Manager."
     },
     "unavailable": {
-      "message": "Ноутбук или действие сейчас недоступны."
+      "message": "Компьютер или действие сейчас недоступны."
     },
     "busy": {
-      "message": "Другое действие на ноутбуке ещё выполняется."
+      "message": "Другое действие на компьютере ещё выполняется."
     },
     "unknown_outcome": {
-      "message": "Результат действия неизвестен. Перед повтором проверьте состояние ноутбука."
+      "message": "Результат действия неизвестен. Перед повтором проверьте состояние компьютера."
     },
     "command_failed": {
-      "message": "RedmiBook Manager отклонил команду."
+      "message": "Koba PC Manager отклонил команду."
     },
     "invalid_option": {
       "message": "Выбранный вариант уже недоступен."

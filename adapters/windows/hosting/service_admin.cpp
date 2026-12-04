@@ -9,6 +9,9 @@
 
 namespace manager::adapters::windows {
 namespace {
+// Keep the service's registered name stable across upgrades.
+constexpr wchar_t service_display_name[] = L"Koba PC Manager";
+
 class ServiceHandle final {
   public:
     explicit ServiceHandle(SC_HANDLE value) : value_(value) {}
@@ -73,15 +76,15 @@ SC_HANDLE install(SC_HANDLE manager, bool &created) {
     }
     const auto command = L"\"" + std::wstring(path.data()) + L"\" --service";
     auto service =
-        CreateServiceW(manager, service_name, L"Redmibook Manager", SERVICE_ALL_ACCESS,
+        CreateServiceW(manager, service_name, service_display_name, SERVICE_ALL_ACCESS,
                        SERVICE_WIN32_OWN_PROCESS, SERVICE_AUTO_START, SERVICE_ERROR_NORMAL, command.c_str(),
                        nullptr, nullptr, nullptr, L"NT AUTHORITY\\LocalService", nullptr);
     created = service != nullptr;
     if (service == nullptr && GetLastError() == ERROR_SERVICE_EXISTS) {
         service = OpenServiceW(manager, service_name, SERVICE_ALL_ACCESS);
-        if (service != nullptr &&
-            !ChangeServiceConfigW(service, SERVICE_NO_CHANGE, SERVICE_NO_CHANGE, SERVICE_NO_CHANGE,
-                                  command.c_str(), nullptr, nullptr, nullptr, nullptr, nullptr, nullptr)) {
+        if (service != nullptr && !ChangeServiceConfigW(service, SERVICE_NO_CHANGE, SERVICE_NO_CHANGE,
+                                                        SERVICE_NO_CHANGE, command.c_str(), nullptr, nullptr,
+                                                        nullptr, nullptr, nullptr, service_display_name)) {
             CloseServiceHandle(service);
             return nullptr;
         }

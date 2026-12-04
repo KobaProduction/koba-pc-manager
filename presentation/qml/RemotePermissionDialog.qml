@@ -102,7 +102,7 @@ ModalDialog {
         }
         Label {
             id: warning
-            text: qsTr("This connection will be able to shut down the laptop remotely.")
+            text: qsTr("This connection will be able to shut down the computer remotely.")
             wrapMode: Text.WordWrap
             Layout.fillWidth: true
         }

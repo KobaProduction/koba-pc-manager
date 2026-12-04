@@ -22,7 +22,7 @@ Pane {
             spacing: 16
             RowLayout {
                 Label { text: qsTr("About"); font.pixelSize: 26; font.bold: true }
-                Label { text: "RedmiBook Manager"; font.pixelSize: 22; font.bold: true }
+                Label { text: root.about.productName; font.pixelSize: 22; font.bold: true }
                 Label { text: root.updates.version; color: palette.placeholderText }
             }
             Label {
@@ -58,7 +58,7 @@ Pane {
                         columns: 2
                         Layout.fillWidth: true
                         columnSpacing: 24
-                        Label { text: qsTr("Laptop") }
+                        Label { text: qsTr("Model") }
                         Label { text: root.about.model || qsTr("Device information unavailable"); Layout.fillWidth: true; wrapMode: Text.WordWrap }
                         Label { text: qsTr("Manufacturer"); visible: root.about.manufacturer.length > 0 }
                         Label { text: root.about.manufacturer; visible: root.about.manufacturer.length > 0 }

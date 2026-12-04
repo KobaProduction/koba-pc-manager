@@ -37,10 +37,23 @@ payload identity. UI shows the Git release label; About/runtime diagnostics expo
 the payload identity. Local package filenames use `-dirty-<12 hex characters>`:
 one shortened SHA-256 of the complete payload identity, covering both the commit
 and uncommitted content. For example,
-`RedmibookManager-1.2.0-dirty-0123456789ab-x86_64.exe`.
+`KobaPCManager-1.2.0-dirty-0123456789ab-x86_64.exe`.
 Windows installers omit the redundant OS name; archives retain their platform.
 Clean release filenames keep the version and architecture without the dirty suffix.
 The full identity remains in the manifest and is used for compatibility checks.
+
+Publish a Koba PC Manager bridge release before renaming the GitHub repository.
+On the old repository URL, CI publishes the branded packages and aliases the
+Windows and Linux installers under the exact names expected by 1.2.8. The bridge
+reads releases through GitHub repository ID `1407669664` and accepts assets from
+both repository URLs. Verify download and installation from 1.2.8 while the old
+URL is still canonical. A client that misses the bridge can upgrade manually
+from Releases after the rename.
+
+Windows paths, installer registration and service IDs are persistent identities.
+Home Assistant keeps its `redmibook_manager` integration domain, device identifiers
+and `_redmibook._tcp.local.` discovery type to preserve pairings and automation
+references. HACS tracks this same repository through the rename.
 
 `build-identity.json` is generated with the binaries and installed beside them.
 Each package has a matching `.identity.json` sidecar. Installer helpers read this

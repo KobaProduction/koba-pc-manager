@@ -111,6 +111,8 @@ void initialize_and_notifications() {
                 result.value(u"protocolVersion").toString() == u"2025-11-25",
             "Negotiate the supported 2025-11-25 version");
     require(result.value(u"capabilities").toObject().contains(u"tools"), "Declare tools capability");
+    require(result.value(u"serverInfo").toObject().value(u"name").toString() == u"koba-pc-manager",
+            "Advertise the canonical Koba PC Manager server name");
     require(
         error_code(request(
             fixture.dispatcher,
@@ -128,25 +130,23 @@ void initialize_and_notifications() {
 }
 void controls_and_telemetry_are_separate() {
     Setup fixture;
-    require(listing(fixture.dispatcher, u"redmibook_lock").isEmpty(), "Default policy hides controls");
+    require(listing(fixture.dispatcher, u"koba_pc_lock").isEmpty(), "Default policy hides controls");
     fixture.service->set_policy(mcp_policy({.enabled = true, .control = true, .allow_lock = true}));
-    const auto lock = listing(fixture.dispatcher, u"redmibook_lock");
+    const auto lock = listing(fixture.dispatcher, u"koba_pc_lock");
     require(lock.value(u"annotations").toObject().value(u"destructiveHint").toBool(),
             "Lock is marked disruptive");
-    require(!listing(fixture.dispatcher, u"redmibook_set_brightness").isEmpty(),
+    require(!listing(fixture.dispatcher, u"koba_pc_set_brightness").isEmpty(),
             "Control-only discovers brightness");
-    require(listing(fixture.dispatcher, u"redmibook_set_volume").isEmpty(),
-            "Unsupported hardware is omitted");
-    require(listing(fixture.dispatcher, u"redmibook_shutdown").isEmpty(),
+    require(listing(fixture.dispatcher, u"koba_pc_set_volume").isEmpty(), "Unsupported hardware is omitted");
+    require(listing(fixture.dispatcher, u"koba_pc_shutdown").isEmpty(),
             "Lock grant does not disclose shutdown");
-    require(listing(fixture.dispatcher, u"redmibook_status").isEmpty(),
-            "Control-only cannot discover status");
-    const auto denied = tool_call(fixture.dispatcher, QStringLiteral("redmibook_status"), {});
+    require(listing(fixture.dispatcher, u"koba_pc_status").isEmpty(), "Control-only cannot discover status");
+    const auto denied = tool_call(fixture.dispatcher, QStringLiteral("koba_pc_status"), {});
     require(payload(denied).value(u"status").toString() == u"denied" &&
                 !payload(denied).contains(u"snapshot"),
             "Control-only status call cannot leak telemetry");
     fixture.service->set_policy(mcp_policy({.enabled = true, .read = true}));
-    const auto status = tool_call(fixture.dispatcher, QStringLiteral("redmibook_status"), {});
+    const auto status = tool_call(fixture.dispatcher, QStringLiteral("koba_pc_status"), {});
     require(payload(status).value(u"snapshot").toObject().value(u"battery_percent").toDouble() == 82.0,
             "Read access returns structured telemetry");
 }
@@ -154,17 +154,16 @@ void mutating_request_replay() {
     Setup fixture;
     fixture.service->set_policy(mcp_policy({.enabled = true, .control = true, .allow_lock = true}));
     const QJsonObject arguments{{QStringLiteral("operation_id"), uuid}};
-    const auto locked = tool_call(fixture.dispatcher, QStringLiteral("redmibook_lock"), arguments);
+    const auto locked = tool_call(fixture.dispatcher, QStringLiteral("koba_pc_lock"), arguments);
     require(payload(locked).value(u"status").toString() == u"accepted" && fixture.gateway->locks == 1,
             "Lock dispatches once and reports accepted");
     const auto duplicate = tool_call(fixture.dispatcher, QStringLiteral("redmibook_lock"), arguments, 22);
     require(duplicate.value(u"result").toObject().value(u"isError").toBool() && fixture.gateway->locks == 1,
             "Same operation id must not dispatch through a new JSON-RPC id");
-    const auto denied = tool_call(fixture.dispatcher, QStringLiteral("redmibook_shutdown"), arguments);
+    const auto denied = tool_call(fixture.dispatcher, QStringLiteral("koba_pc_shutdown"), arguments);
     require(payload(denied).value(u"status").toString() == u"denied" && fixture.gateway->shutdowns == 0,
             "A direct shutdown request still requires its own grant");
-    require(error_code(tool_call(fixture.dispatcher, QStringLiteral("redmibook_unlock"), arguments)) ==
-                -32602,
+    require(error_code(tool_call(fixture.dispatcher, QStringLiteral("koba_pc_unlock"), arguments)) == -32602,
             "No remote unlock exists");
 }
 void invalid_input_never_dispatches() {
@@ -181,9 +180,9 @@ void invalid_input_never_dispatches() {
     require(
         !exchange(
             fixture.dispatcher,
-            R"({"jsonrpc":"2.0","method":"tools/call","params":{"name":"redmibook_lock","arguments":{"operation_id":"6c98c281-d632-4d0e-bd11-b8dc544d8af8"}}})"),
+            R"({"jsonrpc":"2.0","method":"tools/call","params":{"name":"koba_pc_lock","arguments":{"operation_id":"6c98c281-d632-4d0e-bd11-b8dc544d8af8"}}})"),
         "Notifications do not execute commands or return replies");
-    const auto invalid = tool_call(fixture.dispatcher, QStringLiteral("redmibook_lock"), {});
+    const auto invalid = tool_call(fixture.dispatcher, QStringLiteral("koba_pc_lock"), {});
     require(payload(invalid).value(u"status").toString() == u"invalid_request" && fixture.gateway->locks == 0,
             "Mutating calls require a valid operation id");
 }
@@ -192,13 +191,13 @@ void scoped_tools() {
     fixture.gateway->audio_supported = true;
     fixture.service->set_policy(
         mcp_policy({.enabled = true, .device_permissions = app::device_permission(app::Grant::Media)}));
-    require(!listing(fixture.dispatcher, u"redmibook_media_next").isEmpty() &&
-                listing(fixture.dispatcher, u"redmibook_set_volume").isEmpty() &&
-                listing(fixture.dispatcher, u"redmibook_set_mute").isEmpty() &&
-                listing(fixture.dispatcher, u"redmibook_status").isEmpty(),
+    require(!listing(fixture.dispatcher, u"koba_pc_media_next").isEmpty() &&
+                listing(fixture.dispatcher, u"koba_pc_set_volume").isEmpty() &&
+                listing(fixture.dispatcher, u"koba_pc_set_mute").isEmpty() &&
+                listing(fixture.dispatcher, u"koba_pc_status").isEmpty(),
             "Playback-only MCP connection lists playback tools and no volume or read tools");
     const QJsonObject arguments{{"operation_id", uuid}, {"percent", 20}};
-    require(payload(tool_call(fixture.dispatcher, QStringLiteral("redmibook_set_volume"), arguments))
+    require(payload(tool_call(fixture.dispatcher, QStringLiteral("koba_pc_set_volume"), arguments))
                     .value(u"status")
                     .toString() == u"denied",
             "Calling a hidden volume tool is denied");
@@ -211,7 +210,7 @@ void destroyed_dispatcher_releases_reply() {
     auto dispatcher = std::make_unique<McpDispatcher>(service);
     bool replied = false;
     dispatcher->handle(
-        R"({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"redmibook_lock","arguments":{"operation_id":"6c98c281-d632-4d0e-bd11-b8dc544d8af8"}}})",
+        R"({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"koba_pc_lock","arguments":{"operation_id":"6c98c281-d632-4d0e-bd11-b8dc544d8af8"}}})",
         [&](const std::optional<QJsonObject> &) { replied = true; });
     require(!replied && gateway->pending, "Wait for native completion");
     dispatcher.reset();

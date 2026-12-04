@@ -1,30 +1,33 @@
 #include "adapters/updates/release_feed.hpp"
 #include "adapters/updates/github_client.hpp"
 #include "application/updates/release_identity.hpp"
+
 namespace manager::adapters {
-QString release_asset(const QJsonObject &object, const application::ReleaseVersion &version,
-                      const QString &target) {
-    const auto name = QString::fromStdString(application::package_asset(version, target.toStdString()));
-    const auto legacy =
-        target == QStringLiteral("windows-x86_64")
-            ? QString(name).replace(QStringLiteral("-x86_64.exe"), QStringLiteral("-Windows-x86_64.exe"))
-            : QString{};
-    QString fallback;
-    for (const auto &asset : object.value(QStringLiteral("assets")).toArray()) {
+namespace {
+QString asset_url(const QJsonArray &assets, const QString &name) {
+    for (const auto &asset : assets) {
         const auto metadata = asset.toObject();
         const QUrl url(metadata.value(QStringLiteral("browser_download_url")).toString());
-        if (!trusted_release_url(url)) {
-            continue;
-        }
-        const auto candidate = metadata.value(QStringLiteral("name")).toString();
-        if (!name.isEmpty() && candidate == name) {
+        if (metadata.value(QStringLiteral("name")).toString() == name && url.fileName() == name &&
+            trusted_release_url(url)) {
             return url.toString();
         }
-        if (!legacy.isEmpty() && candidate == legacy) {
-            fallback = url.toString();
-        }
     }
-    return fallback;
+    return {};
+}
+} // namespace
+
+QString release_asset(const QJsonObject &object, const application::ReleaseVersion &version,
+                      const QString &target) {
+    const auto assets = object.value(QStringLiteral("assets")).toArray();
+    for (const auto &name : application::package_asset_names(version, target.toStdString())) {
+        if (name.empty())
+            break;
+        const auto url = asset_url(assets, QString::fromStdString(name));
+        if (!url.isEmpty())
+            return url;
+    }
+    return {};
 }
 application::UpdateResult decode_releases(const QJsonArray &releases, const QString &target) {
     application::UpdateResult result;

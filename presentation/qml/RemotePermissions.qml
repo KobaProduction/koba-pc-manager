@@ -46,7 +46,7 @@ ColumnLayout {
     CheckBox {
         objectName: "remoteAllowLock"
         Layout.fillWidth: true
-        text: qsTr("Lock the laptop")
+        text: qsTr("Lock the computer")
         checked: !!root.values.allow_lock
         onClicked: {
             root.changed({ allow_lock: checked })
@@ -56,7 +56,7 @@ ColumnLayout {
     CheckBox {
         objectName: "remoteAllowShutdown"
         Layout.fillWidth: true
-        text: qsTr("Shut down the laptop")
+        text: qsTr("Shut down the computer")
         checked: !!root.values.allow_shutdown
         onClicked: {
             const requested = checked

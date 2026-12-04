@@ -653,6 +653,8 @@ Section "-Core installation"
   CreateDirectory "$SMPROGRAMS\$STARTMENU_FOLDER"
 @CPACK_NSIS_CREATE_ICONS@
 @CPACK_NSIS_CREATE_ICONS_EXTRA@
+  IfFileExists "$SMPROGRAMS\$STARTMENU_FOLDER\RedmiBook Manager.lnk" 0 +2
+  Delete "$SMPROGRAMS\$STARTMENU_FOLDER\RedmiBook Manager.lnk"
   CreateShortCut "$SMPROGRAMS\$STARTMENU_FOLDER\Uninstall.lnk" "$INSTDIR\@CPACK_NSIS_UNINSTALL_NAME@.exe"
 
   ;Read a value from an InstallOptions INI file
@@ -707,7 +709,7 @@ FunctionEnd
   Pop $1
   ${If} $0 == 0
   ${OrIf} $1 == 183
-    MessageBox MB_OK|MB_ICONSTOP "Another RedmiBook Manager setup or uninstall is running." /SD IDOK
+    MessageBox MB_OK|MB_ICONSTOP "Another @CPACK_NSIS_PACKAGE_NAME@ setup or uninstall is running." /SD IDOK
     SetErrorLevel 2
     Quit
   ${EndIf}

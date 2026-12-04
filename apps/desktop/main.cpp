@@ -21,7 +21,7 @@
 
 namespace {
 void configure_parser(QCommandLineParser &parser) {
-    parser.setApplicationDescription(QStringLiteral("Native laptop manager foundation"));
+    parser.setApplicationDescription(QStringLiteral("Native computer manager"));
     parser.addHelpOption();
     parser.addOption({QStringLiteral("settings"), QStringLiteral("Open Settings")});
     parser.addOption({QStringLiteral("overview"), QStringLiteral("Open Overview")});

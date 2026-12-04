@@ -55,11 +55,12 @@ void TrayClient::bind_preferences(Preferences &preferences) {
 }
 
 void TrayClient::retranslate() {
-    open_.setText(tr("Open RedmiBook Manager"));
+    open_.setText(tr("Open %1").arg(QString::fromLatin1(application::build_identity::product_name)));
     restart_.setText(tr("Restart background components"));
     close_.setText(tr("Close tray"));
-    icon_.setToolTip(QStringLiteral("RedmiBook Manager %1")
-                         .arg(QString::fromLatin1(manager::application::build_identity::display_version)));
+    icon_.setToolTip(
+        QStringLiteral("%1 %2").arg(QString::fromLatin1(application::build_identity::product_name),
+                                    QString::fromLatin1(application::build_identity::display_version)));
     status_.setText(preferences_available_ ? runtime_.status_text() : preference_status_);
     status_.setCheckable(true);
     status_.setChecked(preferences_available_ && runtime_.reply().connected &&

@@ -2,8 +2,10 @@
 
 ## Scope and supported hardware
 
-RedmiBook Manager is a native C++20/Qt Quick laptop manager. Git owns the version
-and payload identity; see [release policy](releasing.md). Windows acceptance targets Redmi Book Pro 16 2024, XIAOMI TM2309/V24C1,
+Koba PC Manager is a native C++20/Qt Quick manager for laptops and desktops. Git owns
+the version and payload identity, as specified by the [release policy](releasing.md).
+OS adapters supply general controls and hardware adapters qualify model-specific features.
+Windows hardware acceptance targets Redmi Book Pro 16 2024, XIAOMI TM2309/V24C1,
 BIOS RMAMT6B0P0A0A. Linux retains shared contracts and build/package paths; deep
 Linux desktop/hardware acceptance is deferred. No WebView, cloud account or usage
 telemetry is required. See [validation](validation.md) for the acceptance boundary

@@ -17,7 +17,7 @@ void raise_osd_window(std::uintptr_t handle) {
     if ((previous == 0 && GetLastError() != ERROR_SUCCESS) ||
         !SetWindowPos(window, HWND_TOPMOST, 0, 0, 0, 0,
                       SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE | SWP_NOOWNERZORDER))
-        std::cerr << "Unable to raise RedmiBook Manager OSD: " << GetLastError() << '\n';
+        std::cerr << "Unable to raise Koba PC Manager OSD: " << GetLastError() << '\n';
 }
 bool request_window_foreground(std::uintptr_t handle) {
     const auto window = std::bit_cast<HWND>(handle);

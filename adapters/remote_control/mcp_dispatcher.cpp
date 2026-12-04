@@ -29,35 +29,35 @@ struct Tool {
     Grant grant;
 };
 constexpr Tool tools[]{
-    {u"redmibook_status",
-     u"Read the laptop state and available hardware controls.",
+    {u"koba_pc_status",
+     u"Read the computer state and available hardware controls.",
      {},
      nullptr,
      Argument::None,
      Effect::Read,
      Grant::Read},
-    {u"redmibook_set_brightness", u"Set the display brightness percentage.", u"brightness.set",
+    {u"koba_pc_set_brightness", u"Set the display brightness percentage.", u"brightness.set",
      &Capabilities::brightness, Argument::Percent, Effect::Set, Grant::Brightness},
-    {u"redmibook_set_volume", u"Set the output volume percentage.", u"volume.set", &Capabilities::volume,
+    {u"koba_pc_set_volume", u"Set the output volume percentage.", u"volume.set", &Capabilities::volume,
      Argument::Percent, Effect::Set, Grant::Volume},
-    {u"redmibook_set_mute", u"Set whether audio output is muted.", u"volume.mute", &Capabilities::mute,
+    {u"koba_pc_set_mute", u"Set whether audio output is muted.", u"volume.mute", &Capabilities::mute,
      Argument::Muted, Effect::Set, Grant::Volume},
-    {u"redmibook_media_play", u"Start playback in the active media session.", u"media.play",
+    {u"koba_pc_media_play", u"Start playback in the active media session.", u"media.play",
      &Capabilities::media_play, Argument::None, Effect::Media, Grant::Media},
-    {u"redmibook_media_pause", u"Pause the active media session.", u"media.pause", &Capabilities::media_pause,
+    {u"koba_pc_media_pause", u"Pause the active media session.", u"media.pause", &Capabilities::media_pause,
      Argument::None, Effect::Media, Grant::Media},
-    {u"redmibook_media_next", u"Advance the active media session to the next track.", u"media.next",
+    {u"koba_pc_media_next", u"Advance the active media session to the next track.", u"media.next",
      &Capabilities::media_next, Argument::None, Effect::Media, Grant::Media},
-    {u"redmibook_media_previous", u"Go to the previous track in the active media session.", u"media.previous",
+    {u"koba_pc_media_previous", u"Go to the previous track in the active media session.", u"media.previous",
      &Capabilities::media_previous, Argument::None, Effect::Media, Grant::Media},
-    {u"redmibook_set_firmware_profile", u"Set the laptop firmware performance profile.",
+    {u"koba_pc_set_firmware_profile", u"Set the computer firmware performance profile.",
      u"firmware_profile.set", &Capabilities::firmware_profile, Argument::Profile, Effect::Set,
      Grant::FirmwareProfile},
-    {u"redmibook_set_power_scheme", u"Set a power scheme by an ID from the laptop's available schemes.",
+    {u"koba_pc_set_power_scheme", u"Set a power scheme by an ID from the computer's available schemes.",
      u"power_scheme.set", &Capabilities::power_scheme, Argument::Scheme, Effect::Set, Grant::PowerScheme},
-    {u"redmibook_lock", u"Lock the active user session. Sign in again on the laptop to resume.",
+    {u"koba_pc_lock", u"Lock the active user session. Sign in again on the computer to resume.",
      u"session.lock", &Capabilities::lock, Argument::None, Effect::Lock, Grant::Lock},
-    {u"redmibook_shutdown", u"Request an orderly shutdown of the laptop.", u"system.shutdown",
+    {u"koba_pc_shutdown", u"Request an orderly shutdown of the computer.", u"system.shutdown",
      &Capabilities::shutdown, Argument::None, Effect::Shutdown, Grant::Shutdown}};
 
 QJsonObject response(const QJsonValue &id, const QString &key, const QJsonObject &data) {
@@ -121,7 +121,7 @@ QJsonObject initialize(const QJsonValue &id, const QJsonObject &parameters) {
     if (!initialize_valid(parameters))
         return invalid_parameters(id);
     const QJsonObject server{
-        {QStringLiteral("name"), QStringLiteral("redmibook-manager")},
+        {QStringLiteral("name"), QStringLiteral("koba-pc-manager")},
         {QStringLiteral("version"), QString::fromUtf8(application::build_identity::version)}};
     const QJsonObject endpoints{
         {QStringLiteral("tools"), QJsonObject{{QStringLiteral("listChanged"), false}}}};
@@ -234,7 +234,10 @@ QString operation_id(const QJsonValue &value) {
 const Tool *parse_tool(const QJsonObject &params) {
     if (!allowed_keys(params, {u"name", u"arguments", u"_meta"}) || !optional_object(params, u"arguments"))
         return nullptr;
-    const auto name = params.value(u"name").toString();
+    auto name = params.value(u"name").toString();
+    constexpr QStringView legacy_prefix(u"redmibook_");
+    if (name.startsWith(legacy_prefix))
+        name.replace(0, legacy_prefix.size(), QStringLiteral("koba_pc_"));
     const auto it = std::ranges::find(tools, QStringView(name), &Tool::name);
     return it == std::end(tools) ? nullptr : it;
 }

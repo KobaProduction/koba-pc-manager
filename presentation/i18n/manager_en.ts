@@ -40,7 +40,6 @@
     <name>ConnectionWindow</name>
     <message><source>Background runtime version is incompatible. Restart the components.</source><translation>Background runtime version is incompatible. Restart the components.</translation></message>
     <message><source>Background runtime is unavailable. Retry the connection or close Manager.</source><translation>Background runtime is unavailable. Retry the connection or close Manager.</translation></message>
-    <message><source>RedmiBook Manager</source><translation>RedmiBook Manager</translation></message>
     <message><source>Retry connection</source><translation>Retry connection</translation></message>
     <message><source>Close</source><translation>Close</translation></message>
     <message><source>Connecting to the background runtime…</source><translation>Connecting to the background runtime…</translation></message>

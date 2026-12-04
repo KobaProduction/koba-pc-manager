@@ -1,6 +1,6 @@
 {
   "domain": "redmibook_manager",
-  "name": "RedmiBook Manager",
+  "name": "Koba PC Manager",
   "after_dependencies": ["dhcp"],
   "codeowners": ["@KobaProduction"],
   "config_flow": true,

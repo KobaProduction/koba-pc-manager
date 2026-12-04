@@ -196,7 +196,7 @@ bool read_only(Fixture &fixture, const QNetworkRequest &request) {
     const auto read = fixture.send(request, read_state);
     const auto denied = fixture.send(request, lock);
     return list.code == 200 && entries.size() == 1 &&
-           entries.first().toObject().value("name") == "redmibook_status" && read.code == 200 &&
+           entries.first().toObject().value("name") == "koba_pc_status" && read.code == 200 &&
            read.json().value("result").toObject().value("structuredContent").toObject().value("status") ==
                "confirmed" &&
            denied.code == 200 &&

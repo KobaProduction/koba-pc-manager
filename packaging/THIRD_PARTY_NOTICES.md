@@ -1,6 +1,6 @@
 # Third-party software
 
-Redmibook Manager application source is MIT licensed. Its packages dynamically link
+Koba PC Manager application source is MIT licensed. Its packages dynamically link
 unmodified Qt 6.10.2 (Qt Base, Declarative/Quick, and runtime plugins). Qt modules used
 here are distributed under LGPL-3.0 with the applicable third-party licenses.
 Unused Qt Lottie/vector-image-format plugins are excluded from all graphical-host

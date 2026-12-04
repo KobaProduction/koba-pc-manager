@@ -37,8 +37,10 @@ QString preferences_endpoint() {
 
 void configure_gui_identity() {
     QCoreApplication::setOrganizationName(QStringLiteral("Koba Production"));
+    // QStandardPaths uses applicationName for the installed preference directory.
     QCoreApplication::setApplicationName(QStringLiteral("Redmibook Manager"));
-    QGuiApplication::setApplicationDisplayName(QStringLiteral("RedmiBook Manager"));
+    QGuiApplication::setApplicationDisplayName(
+        QString::fromLatin1(application::build_identity::product_name));
     QCoreApplication::setApplicationVersion(
         QString::fromLatin1(manager::application::build_identity::display_version));
     QGuiApplication::setWindowIcon(QIcon(QStringLiteral(":/icons/app-icon.ico")));

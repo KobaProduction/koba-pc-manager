@@ -66,6 +66,18 @@ bool renamed_installer_selection() {
     const auto only = manager::adapters::decode_release(data, QStringLiteral("windows-x86_64"));
     return preferred.download_url == url.toStdString() && only.download_url == preferred.download_url;
 }
+bool rebranded_repository_selection() {
+    auto data = release(QStringLiteral("v0.1.0"));
+    const auto origin = QStringLiteral("https://github.com/KobaProduction/koba-pc-manager/releases/");
+    data.insert(QStringLiteral("html_url"), origin + QStringLiteral("tag/v0.1.0"));
+    const auto name = QStringLiteral("KobaPCManager-0.1.0-x86_64.exe");
+    const auto url = origin + QStringLiteral("download/v0.1.0/") + name;
+    auto assets = data.value(QStringLiteral("assets")).toArray();
+    assets.append(QJsonObject{{QStringLiteral("name"), name}, {QStringLiteral("browser_download_url"), url}});
+    data.insert(QStringLiteral("assets"), assets);
+    const auto preferred = manager::adapters::decode_release(data, QStringLiteral("windows-x86_64"));
+    return preferred.state == UpdateState::Current && preferred.download_url == url.toStdString();
+}
 bool url_validation() {
     using manager::adapters::trusted_release_url;
     return !trusted_release_url(QUrl(QStringLiteral("https://evil.example/releases/"))) &&
@@ -125,8 +137,8 @@ int main(int argc, char *argv[]) {
     if (app.arguments().contains(QStringLiteral("--network"))) {
         return network_probe(app);
     }
-    return identities() && asset_selection() && renamed_installer_selection() && url_validation() &&
-                   history_contract()
+    return identities() && asset_selection() && renamed_installer_selection() &&
+                   rebranded_repository_selection() && url_validation() && history_contract()
                ? 0
                : 1;
 }

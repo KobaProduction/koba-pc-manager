@@ -20,7 +20,7 @@ Pane {
             Layout.fillWidth: true
             ColumnLayout {
                 Layout.fillWidth: true
-                Label { text: root.about.model || qsTr("Laptop"); font.pixelSize: 26; font.bold: true; Layout.fillWidth: true; wrapMode: Text.WordWrap }
+                Label { text: root.about.model || qsTr("Computer"); font.pixelSize: 26; font.bold: true; Layout.fillWidth: true; wrapMode: Text.WordWrap }
                 Label { text: root.about.manufacturer; visible: text.length > 0; color: palette.placeholderText }
             }
             BusyIndicator { Layout.preferredWidth: 30; Layout.preferredHeight: 30; running: root.controls.busy || root.controls.refreshing; opacity: running ? 1 : 0 }

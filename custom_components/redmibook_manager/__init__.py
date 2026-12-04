@@ -1,4 +1,4 @@
-"""RedmiBook Manager integration for Home Assistant."""
+"""Koba PC Manager integration for Home Assistant."""
 
 import ssl
 
@@ -24,7 +24,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: RedmiBookEntry) -> bool:
     try:
         runtime = await make_runtime(hass, entry.data)
     except (ValueError, ssl.SSLError) as err:
-        raise ConfigEntryNotReady("Invalid RedmiBook Manager TLS configuration") from err
+        raise ConfigEntryNotReady("Invalid Koba PC Manager TLS configuration") from err
     try:
         await runtime.connect(entry)
         entry.runtime_data = runtime
@@ -32,10 +32,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: RedmiBookEntry) -> bool:
         runtime.start(entry)
     except AuthenticationFailed as err:
         await runtime.close()
-        raise ConfigEntryAuthFailed("RedmiBook Manager denied access") from err
+        raise ConfigEntryAuthFailed("Koba PC Manager denied access") from err
     except ConnectionFailed as err:
         await runtime.close()
-        raise ConfigEntryNotReady("Could not connect to RedmiBook Manager") from err
+        raise ConfigEntryNotReady("Could not connect to Koba PC Manager") from err
     except BaseException:
         await runtime.close()
         raise

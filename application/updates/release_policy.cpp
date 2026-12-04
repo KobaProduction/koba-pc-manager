@@ -30,14 +30,16 @@ std::optional<ReleaseVersion> release_version(std::string_view text) {
     }
     return result;
 }
-std::string package_asset(const ReleaseVersion &version, std::string_view target) {
-    const auto prefix = "RedmibookManager-" + std::to_string(version[0]) + "." + std::to_string(version[1]) +
-                        "." + std::to_string(version[2]);
+std::array<std::string, 3> package_asset_names(const ReleaseVersion &version, std::string_view target) {
+    const auto label =
+        std::to_string(version[0]) + "." + std::to_string(version[1]) + "." + std::to_string(version[2]);
+    const auto current = "KobaPCManager-" + label;
+    const auto legacy = "RedmibookManager-" + label;
     if (target == "windows-x86_64") {
-        return prefix + "-x86_64.exe";
+        return {current + "-x86_64.exe", legacy + "-x86_64.exe", legacy + "-Windows-x86_64.exe"};
     }
     if (target == "linux-x86_64") {
-        return prefix + "-Linux-x86_64.deb";
+        return {current + "-Linux-x86_64.deb", legacy + "-Linux-x86_64.deb", {}};
     }
     return {};
 }

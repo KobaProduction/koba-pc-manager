@@ -164,7 +164,7 @@ void TrayDashboard::connect_actions() {
 }
 
 void TrayDashboard::retranslate() {
-    title_.setText(tr("RedmiBook Manager"));
+    title_.setText(QString::fromLatin1(application::build_identity::product_name));
     version_.setText(QString::fromLatin1(manager::application::build_identity::display_version));
     const auto &core = runtime_.reply().daemon;
     version_.setToolTip(tr("Core: %1 (%2)\nTray: %3 (%4)")

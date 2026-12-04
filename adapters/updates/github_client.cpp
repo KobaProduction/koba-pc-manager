@@ -10,10 +10,12 @@
 
 namespace manager::adapters {
 bool trusted_release_url(const QUrl &url) {
+    const auto path = url.path();
     return url.scheme() == QStringLiteral("https") && url.host() == QStringLiteral("github.com") &&
            url.userInfo().isEmpty() && url.port(-1) == -1 && url.query().isEmpty() &&
-           url.fragment().isEmpty() && url.adjusted(QUrl::NormalizePathSegments).path() == url.path() &&
-           url.path().startsWith(QStringLiteral("/KobaProduction/redmibook-manager/releases/"));
+           url.fragment().isEmpty() && url.adjusted(QUrl::NormalizePathSegments).path() == path &&
+           (path.startsWith(QStringLiteral("/KobaProduction/koba-pc-manager/releases/")) ||
+            path.startsWith(QStringLiteral("/KobaProduction/redmibook-manager/releases/")));
 }
 application::UpdateResult decode_release(const QJsonObject &object, const QString &target) {
     const auto tag = object.value(QStringLiteral("tag_name")).toString();
@@ -72,10 +74,11 @@ void limit_reply(QNetworkReply *reply) {
 } // namespace
 
 void GitHubUpdates::check(std::function<void(application::UpdateResult)> completion) {
-    QNetworkRequest request(QUrl(QStringLiteral(
-        "https://api.github.com/repos/KobaProduction/redmibook-manager/releases?per_page=100")));
+    // Repository IDs survive renames and do not follow a reused legacy name.
+    QNetworkRequest request(
+        QUrl(QStringLiteral("https://api.github.com/repositories/1407669664/releases?per_page=100")));
     request.setRawHeader("User-Agent",
-                         QByteArray("RedmiBookManager/") + manager::application::build_identity::version);
+                         QByteArray("KobaPCManager/") + manager::application::build_identity::version);
     request.setRawHeader("Accept", "application/vnd.github+json");
     request.setTransferTimeout(10000);
     auto *reply = network_.get(request);

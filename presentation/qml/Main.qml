@@ -22,7 +22,7 @@ Window {
     minimumHeight: 520
     visible: startupPresented
     objectName: "managerWindow"
-    title: qsTr("RedmiBook Manager")
+    title: root.about.productName
     palette: AppPalette {}
     color: palette.window
     function loadContent() {

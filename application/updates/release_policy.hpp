@@ -7,5 +7,6 @@
 namespace manager::application {
 using ReleaseVersion = std::array<unsigned, 3>;
 std::optional<ReleaseVersion> release_version(std::string_view text);
-std::string package_asset(const ReleaseVersion &version, std::string_view target);
+// Current name first, then compatibility names in order of preference.
+std::array<std::string, 3> package_asset_names(const ReleaseVersion &version, std::string_view target);
 } // namespace manager::application

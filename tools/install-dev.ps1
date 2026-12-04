@@ -13,7 +13,7 @@ if (-not $Installer) {
 $Installer = (Resolve-Path -LiteralPath $Installer).Path
 $identity = & (Join-Path $PSScriptRoot 'read-build-identity.ps1') -Artifact $Installer
 if ($identity.build -ne $configuredIdentity.build) { throw 'Installer metadata does not match the configured build.' }
-Write-Host "Updating installed RedmiBook Manager to $($identity.displayVersion) [$($identity.build)]. Windows may request administrator consent."
+Write-Host "Updating installed Koba PC Manager to $($identity.displayVersion) [$($identity.build)]. Windows may request administrator consent."
 # Elevate the installer itself, never a PowerShell helper or the GUI.
 $setup = Start-Process -FilePath $Installer -ArgumentList '/S' -Verb RunAs -PassThru
 $deadline = [Threading.CancellationTokenSource]::new([TimeSpan]::FromMinutes(2))

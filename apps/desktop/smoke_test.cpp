@@ -16,7 +16,7 @@ bool check_window(const QQmlApplicationEngine &engine, const QString &screenshot
     if (window == nullptr || !window->isVisible()) {
         return false;
     }
-    if (window->title() != QStringLiteral("RedmiBook Manager")) {
+    if (window->title() != QStringLiteral("Koba PC Manager")) {
         return false;
     }
     return screenshot.isEmpty() || window->grabWindow().save(screenshot);

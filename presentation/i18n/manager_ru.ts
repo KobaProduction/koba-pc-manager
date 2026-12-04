@@ -92,8 +92,8 @@ Copyright (c) 2026 Koba Production
             <translation>Подробнее</translation>
         </message>
         <message>
-            <source>Laptop</source>
-            <translation>Ноутбук</translation>
+            <source>Model</source>
+            <translation>Модель</translation>
         </message>
         <message>
             <source>Device information unavailable</source>
@@ -568,10 +568,6 @@ Copyright (c) 2026 Koba Production
             <translation>Устройства</translation>
         </message>
         <message>
-            <source>RedmiBook Manager</source>
-            <translation>RedmiBook Manager</translation>
-        </message>
-        <message>
             <source>Overview</source>
             <translation>Обзор</translation>
         </message>
@@ -705,8 +701,8 @@ Copyright (c) 2026 Koba Production
     <context>
         <name>OverviewPage</name>
         <message>
-            <source>Laptop</source>
-            <translation>Ноутбук</translation>
+            <source>Computer</source>
+            <translation>Компьютер</translation>
         </message>
         <message>
             <source>Refresh</source>
@@ -943,8 +939,8 @@ Copyright (c) 2026 Koba Production
             <translation>Предыдущий экземпляр трея не закрылся. Второй экземпляр не запущен.</translation>
         </message>
         <message>
-            <source>Open RedmiBook Manager</source>
-            <translation>Открыть RedmiBook Manager</translation>
+            <source>Open %1</source>
+            <translation>Открыть %1</translation>
         </message>
         <message>
             <source>Restart background components</source>
@@ -953,10 +949,6 @@ Copyright (c) 2026 Koba Production
         <message>
             <source>Close tray</source>
             <translation>Закрыть трей</translation>
-        </message>
-        <message>
-            <source>RedmiBook Manager %1 — background controls</source>
-            <translation>RedmiBook Manager %1 — фоновые компоненты</translation>
         </message>
         <message>
             <source>Error</source>
@@ -969,10 +961,6 @@ Copyright (c) 2026 Koba Production
     </context>
     <context>
         <name>manager::presentation::TrayDashboard</name>
-        <message>
-            <source>RedmiBook Manager</source>
-            <translation>RedmiBook Manager</translation>
-        </message>
         <message>
             <source>Core: %1 (%2)
 Tray: %3 (%4)</source>
@@ -1486,7 +1474,6 @@ Tray: %3 (%4)</source>
     <name>ConnectionWindow</name>
     <message><source>Background runtime version is incompatible. Restart the components.</source><translation>Версия фонового компонента несовместима. Перезапустите компоненты.</translation></message>
     <message><source>Background runtime is unavailable. Retry the connection or close Manager.</source><translation>Фоновый компонент недоступен. Повторите подключение или закройте Manager.</translation></message>
-    <message><source>RedmiBook Manager</source><translation>RedmiBook Manager</translation></message>
     <message><source>Retry connection</source><translation>Повторить подключение</translation></message>
     <message><source>Close</source><translation>Закрыть</translation></message>
     <message><source>Connecting to the background runtime…</source><translation>Подключение к фоновому компоненту…</translation></message>
@@ -1499,10 +1486,6 @@ Tray: %3 (%4)</source>
         <message>
             <source>Device controls</source>
             <translation>Устройства</translation>
-        </message>
-        <message>
-            <source>RedmiBook Manager</source>
-            <translation>RedmiBook Manager</translation>
         </message>
         <message>
             <source>Overview</source>
@@ -1954,30 +1937,30 @@ Tray: %3 (%4)</source>
         <name>RemoteIntegrationPage</name>
         <message><source>Apply port</source><translation>Применить порт</translation></message>
         <message><source>Change MCP authentication?</source><translation>Изменить аутентификацию MCP?</translation></message>
-        <message><source>MCP will be available only on this laptop. Local apps will be able to read its state without a token. Device control and network access will be disabled.</source><translation>MCP будет доступен только на этом ноутбуке. Локальные приложения смогут читать его состояние без токена. Управление устройством и доступ из сети будут отключены.</translation></message>
+        <message><source>MCP will be available only on this computer. Local apps will be able to read its state without a token. Device control and network access will be disabled.</source><translation>MCP будет доступен только на этом компьютере. Локальные приложения смогут читать его состояние без токена. Управление устройством и доступ из сети будут отключены.</translation></message>
         <message><source>MCP clients will need a Bearer token. Existing connections without a token will close.</source><translation>Клиентам MCP потребуется Bearer-токен. Подключения без токена будут закрыты.</translation></message>
         <message><source>Cancel</source><translation>Отмена</translation></message>
         <message><source>Change</source><translation>Изменить</translation></message>
-        <message><source>Keep this page open while Home Assistant discovers the laptop.</source><translation>Для обнаружения ноутбука в Home Assistant оставьте эту страницу открытой.</translation></message>
+        <message><source>Keep this page open while Home Assistant discovers the computer.</source><translation>Для обнаружения компьютера в Home Assistant оставьте эту страницу открытой.</translation></message>
         <message><source>Paste the code in Home Assistant within five minutes. Keep this page open.</source><translation>Вставьте код в Home Assistant в течение пяти минут. Оставьте этот раздел открытым.</translation></message>
         <message><source>Create a one-time code to pair with Home Assistant.</source><translation>Создайте одноразовый код для подключения к Home Assistant.</translation></message>
         <message><source>Enable integration</source><translation>Включить интеграцию</translation></message>
         <message><source>Authentication</source><translation>Аутентификация</translation></message>
         <message><source>Bearer token</source><translation>Bearer-токен</translation></message>
         <message><source>No token (local read-only)</source><translation>Без токена (только чтение)</translation></message>
-        <message><source>Any app on this laptop can read its state. Device controls require a token.</source><translation>Любое приложение на этом ноутбуке может читать его состояние. Для управления нужен токен.</translation></message>
+        <message><source>Any app on this computer can read its state. Device controls require a token.</source><translation>Любое приложение на этом компьютере может читать его состояние. Для управления нужен токен.</translation></message>
         <message><source>Home Assistant</source><translation>Home Assistant</translation></message>
         <message><source>MCP</source><translation>MCP</translation></message>
         <message><source>Port</source><translation>Порт</translation></message>
         <message><source>Apply</source><translation>Применить</translation></message>
         <message><source>Allow access from the local network</source><translation>Разрешить доступ из локальной сети</translation></message>
         <message><source>Local network access</source><translation>Доступ из локальной сети</translation></message>
-        <message><source>Access from this laptop only</source><translation>Доступ только с этого ноутбука</translation></message>
+        <message><source>Access from this computer only</source><translation>Доступ только с этого компьютера</translation></message>
         <message><source>Connection addresses</source><translation>Адреса подключения</translation></message>
         <message><source>No active IPv4 addresses</source><translation>Нет активных IPv4-адресов</translation></message>
         <message><source>The listener is not ready</source><translation>Служба ещё не предоставила адреса</translation></message>
         <message><source>Port %1</source><translation>Порт %1</translation></message>
-        <message><source>This laptop</source><translation>Этот ноутбук</translation></message>
+        <message><source>This computer</source><translation>Этот компьютер</translation></message>
         <message><source>Copy address</source><translation>Скопировать адрес</translation></message>
         <message><source>Copy MCP trust certificate</source><translation>Скопировать сертификат MCP</translation></message>
         <message><source>Allow locking the laptop</source><translation>Разрешить блокировку ноутбука</translation></message>
@@ -2035,7 +2018,7 @@ Tray: %3 (%4)</source>
         <message><source>Back</source><translation>Назад</translation></message>
         <message><source>Allow</source><translation>Разрешить</translation></message>
         <message><source>Allow remote shutdown?</source><translation>Разрешить удалённое выключение?</translation></message>
-        <message><source>This connection will be able to shut down the laptop remotely.</source><translation>Это подключение сможет выключать ноутбук удалённо.</translation></message>
+        <message><source>This connection will be able to shut down the computer remotely.</source><translation>Это подключение сможет выключать компьютер удалённо.</translation></message>
     </context>
     <context>
         <name>RemotePermissions</name>
@@ -2045,7 +2028,7 @@ Tray: %3 (%4)</source>
         <message><source>Control media playback</source><translation>Управлять воспроизведением</translation></message>
         <message><source>Change performance profile</source><translation>Менять режим производительности</translation></message>
         <message><source>Change power scheme</source><translation>Менять схему питания</translation></message>
-        <message><source>Lock the laptop</source><translation>Блокировать ноутбук</translation></message>
-        <message><source>Shut down the laptop</source><translation>Выключать ноутбук</translation></message>
+        <message><source>Lock the computer</source><translation>Блокировать компьютер</translation></message>
+        <message><source>Shut down the computer</source><translation>Выключать компьютер</translation></message>
     </context>
 </TS>

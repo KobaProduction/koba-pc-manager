@@ -58,7 +58,7 @@ class Runtime:
     def start(self, entry: RedmiBookEntry) -> None:
         """Start the background receive and reconnect loop."""
         self._task = entry.async_create_background_task(
-            self.hass, self._listen(entry), "RedmiBook Manager local push"
+            self.hass, self._listen(entry), "Koba PC Manager local push"
         )
 
     async def connect(self, entry: RedmiBookEntry) -> None:

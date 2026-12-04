@@ -5,10 +5,10 @@ StrCpy $RmbMaintenance "$PLUGINSDIR\rmb-remove"
 ; Optional registry reads in the NSIS template can leave the error flag set.
 ; Check each operation's own result instead of inheriting that flag.
 ClearErrors
-CopyFiles /SILENT "$INSTDIR\bin\redmibook-service.exe" "$PLUGINSDIR\RedmibookManagerMaintenance.exe"
+CopyFiles /SILENT "$INSTDIR\bin\redmibook-service.exe" "$PLUGINSDIR\KobaPcManagerMaintenance.exe"
 IfErrors rmb_remove_failed
 ClearErrors
-ExecShell "open" "$PLUGINSDIR\RedmibookManagerMaintenance.exe" '--maintain "$INSTDIR\bin" "$RmbMaintenance"' SW_HIDE
+ExecShell "open" "$PLUGINSDIR\KobaPcManagerMaintenance.exe" '--maintain "$INSTDIR\bin" "$RmbMaintenance"' SW_HIDE
 IfErrors rmb_remove_failed
 StrCpy $0 0
 rmb_remove_wait:
@@ -48,7 +48,7 @@ FileOpen $0 "$RmbMaintenance.commit.tmp" w
 FileWrite $0 "cancel"
 FileClose $0
 Rename "$RmbMaintenance.commit.tmp" "$RmbMaintenance.commit"
-MessageBox MB_OK|MB_ICONSTOP "Unable to stop or unregister Redmibook Manager components safely." /SD IDOK
+MessageBox MB_OK|MB_ICONSTOP "Unable to stop or unregister Koba PC Manager components safely." /SD IDOK
 SetErrorLevel 2
 Abort
 rmb_remove_registration:

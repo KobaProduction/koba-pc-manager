@@ -73,7 +73,7 @@ class RedmiBookConfigFlow(ConfigFlow, domain=DOMAIN):
         name = discovery_info.properties.get("name")
         label = name.strip() if isinstance(name, str) else ""
         self.context["title_placeholders"] = {
-            "name": label if 0 < len(label) <= 128 and label.isprintable() else f"RedmiBook ({address})"
+            "name": label if 0 < len(label) <= 128 and label.isprintable() else f"Computer ({address})"
         }
         return await self.async_step_discovery_confirm()
 

@@ -150,7 +150,16 @@ jobs:
           PY
           version="$(sed -n '1p' release-identity.txt)"
           tag="$(sed -n '2p' release-identity.txt)"
+          if [[ "$GITHUB_REPOSITORY" == 'KobaProduction/redmibook-manager' ]]; then
+            # Installed clients expect the old asset names until the bridge release.
+            for suffix in 'x86_64.exe' 'Linux-x86_64.deb'; do
+              current="packages/KobaPCManager-$version-$suffix"
+              legacy="packages/RedmibookManager-$version-$suffix"
+              cp -- "$current" "$legacy"
+              cp -- "$current.identity.json" "$legacy.identity.json"
+            done
+          fi
           (cd packages && sha256sum ./* > ../SHA256SUMS.txt)
           mv SHA256SUMS.txt packages/
           printf 'Unsigned build. Application version: %s.\n\nSource commit: %s\n' "$version" "$GITHUB_SHA" > release-notes.txt
-          gh release create "$tag" packages/* --target "$GITHUB_SHA" --title "$tag" --notes-file release-notes.txt
+          gh release create "$tag" packages/* --target "$GITHUB_SHA" --title "Koba PC Manager $tag" --notes-file release-notes.txt

@@ -68,9 +68,9 @@ class Network final : public QNetworkAccessManager {
 app::UpdateResult release(const QByteArray &bytes) {
     return {.state = app::UpdateState::Available,
             .version = "999.0.0",
-            .release_url = "https://github.com/KobaProduction/redmibook-manager/releases/tag/v999.0.0",
-            .download_url = "https://github.com/KobaProduction/redmibook-manager/releases/download/v999.0.0/"
-                            "RedmibookManager-999.0.0-x86_64.exe",
+            .release_url = "https://github.com/KobaProduction/koba-pc-manager/releases/tag/v999.0.0",
+            .download_url = "https://github.com/KobaProduction/koba-pc-manager/releases/download/v999.0.0/"
+                            "KobaPCManager-999.0.0-x86_64.exe",
             .download_sha256 =
                 QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex().toStdString(),
             .download_size = static_cast<std::uint64_t>(bytes.size())};
@@ -121,6 +121,8 @@ bool rejected_downloads() {
 }
 bool metadata_and_tampering() {
     auto expected = release(QByteArray("fixture"));
+    expected.download_url = "https://github.com/KobaProduction/redmibook-manager/releases/download/v999.0.0/"
+                            "RedmibookManager-999.0.0-x86_64.exe";
     if (!adapters::valid_package(expected))
         return false;
     expected.download_url = "https://example.com/RedmibookManager-999.0.0-x86_64.exe";

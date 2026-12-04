@@ -89,7 +89,7 @@ int register_task(ITaskFolder &folder) {
 std::wstring session_autostart_xml(const std::filesystem::path &executable) {
     return LR"(<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
 <RegistrationInfo><Author>Koba Production</Author>
-<Description>RedmiBook Manager hotkeys, OSD and optional tray at Windows sign-in.</Description></RegistrationInfo>
+<Description>Koba PC Manager hotkeys, OSD and optional tray at Windows sign-in.</Description></RegistrationInfo>
 <Triggers><LogonTrigger><Enabled>true</Enabled></LogonTrigger></Triggers>
 <Principals><Principal id="User"><GroupId>S-1-5-32-545</GroupId><RunLevel>LeastPrivilege</RunLevel></Principal></Principals>
 <Settings><MultipleInstancesPolicy>Parallel</MultipleInstancesPolicy>

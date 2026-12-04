@@ -105,7 +105,7 @@ catalog, ordered execution and isolated preview contract.
    observation, command and failure results. Keep protocol fields out of QML.
 2. Implement the OS adapter and inject it at the relevant composition root. Select
    native modules in CMake; contribute only qualified features to the catalog.
-3. For a new RedmiBook/BIOS, qualify exact identity, GET format and allowed SETs
+3. For new hardware or BIOS, qualify exact identity, GET format and allowed SETs
    independently. Do not widen an existing allowlist from a matching model label.
    Confirm native completion and observed result; retain unknown-outcome barriers.
 4. Reuse session/machine IPC ownership, event subscriptions and reconciliation.

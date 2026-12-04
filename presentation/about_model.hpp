@@ -11,6 +11,7 @@ class AboutModel final : public QObject {
     Q_OBJECT
     QML_ELEMENT
     QML_UNCREATABLE("Created by application composition")
+    Q_PROPERTY(QString productName READ productName CONSTANT FINAL)
     Q_PROPERTY(bool hasTranslation READ hasTranslation NOTIFY textsChanged)
     Q_PROPERTY(QString firmwareChip READ firmwareChip NOTIFY profileChanged)
     Q_PROPERTY(QString mitTranslation READ mitTranslation NOTIFY textsChanged)
@@ -28,6 +29,7 @@ class AboutModel final : public QObject {
         connect(&preferences, &Preferences::languageChanged, this, &AboutModel::textsChanged);
     }
     AboutModel(std::shared_ptr<const application::DeviceProfilePort> source, Preferences &preferences);
+    QString productName() const;
     bool hasTranslation() const {
         return mitTranslation().trimmed() != licenseText(0, true).trimmed();
     }

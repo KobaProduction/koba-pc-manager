@@ -123,8 +123,8 @@ ScrollView {
                     wrapMode: Text.WordWrap
                     opacity: 0.8
                     text: root.forMcp
-                          ? qsTr("Any app on this laptop can read its state. Device controls require a token.")
-                          : qsTr("Keep this page open while Home Assistant discovers the laptop.")
+                          ? qsTr("Any app on this computer can read its state. Device controls require a token.")
+                          : qsTr("Keep this page open while Home Assistant discovers the computer.")
                 }
 
                 ColumnLayout {
@@ -185,7 +185,7 @@ ScrollView {
                             confirmationTitle: qsTr("Change MCP authentication?")
                             confirmationMessages: [
                                 qsTr("MCP clients will need a Bearer token. Existing connections without a token will close."),
-                                qsTr("MCP will be available only on this laptop. Local apps will be able to read its state without a token. Device control and network access will be disabled.")
+                                qsTr("MCP will be available only on this computer. Local apps will be able to read its state without a token. Device control and network access will be disabled.")
                             ]
                             onConfirmed: index => root.saveChanges(index === 1
                                 ? { anonymous: true, lan: false } : { anonymous: false })
@@ -337,7 +337,7 @@ ScrollView {
 
                 Label {
                     visible: root.forMcp
-                    text: root.configuration.lan ? qsTr("Local network access") : qsTr("Access from this laptop only")
+                    text: root.configuration.lan ? qsTr("Local network access") : qsTr("Access from this computer only")
                     Layout.fillWidth: true
                     wrapMode: Text.WordWrap
                 }
@@ -364,7 +364,7 @@ ScrollView {
                             Layout.fillWidth: true
                             spacing: 2
                             Label {
-                                text: addressRow.modelData.name || qsTr("This laptop")
+                                text: addressRow.modelData.name || qsTr("This computer")
                                 font.bold: true
                                 Layout.fillWidth: true
                                 elide: Text.ElideRight

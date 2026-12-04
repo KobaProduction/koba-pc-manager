@@ -2,8 +2,8 @@
   "config": {
     "step": {
       "user": {
-        "title": "Connect RedmiBook Manager",
-        "description": "Open the Home Assistant page in RedmiBook Manager. Keep it open while entering the laptop address and pairing code.",
+        "title": "Connect Koba PC Manager",
+        "description": "Open the Home Assistant page in Koba PC Manager. Keep it open while entering the computer address and pairing code.",
         "data": {
           "host": "Hostname or IP address",
           "port": "Port",
@@ -11,15 +11,15 @@
         }
       },
       "discovery_confirm": {
-        "title": "Connect the discovered RedmiBook",
-        "description": "Laptop at {host}. Open the Home Assistant page in RedmiBook Manager, create a pairing code, and leave the page open while you submit it here.",
+        "title": "Connect the discovered computer",
+        "description": "Computer at {host}. Open the Home Assistant page in Koba PC Manager, create a pairing code, and leave the page open while you submit it here.",
         "data": {
           "pairing_code": "Pairing code"
         }
       },
       "reconfigure": {
-        "title": "Reconfigure RedmiBook Manager",
-        "description": "Update the laptop address or enter a new pairing code.",
+        "title": "Reconfigure Koba PC Manager",
+        "description": "Update the computer address or enter a new pairing code.",
         "data": {
           "host": "Hostname or IP address",
           "port": "Port",
@@ -27,8 +27,8 @@
         }
       },
       "reauth_confirm": {
-        "title": "Renew RedmiBook Manager access",
-        "description": "Copy a new pairing code in RedmiBook Manager and enter it here.",
+        "title": "Renew Koba PC Manager access",
+        "description": "Copy a new pairing code in Koba PC Manager and enter it here.",
         "data": {
           "host": "Hostname or IP address",
           "port": "Port",
@@ -37,17 +37,17 @@
       }
     },
     "error": {
-      "cannot_connect": "Could not connect. Check the laptop address, port, and that Home Assistant is enabled in RedmiBook Manager.",
-      "invalid_auth": "The pairing code was rejected. Keep the Home Assistant page open in RedmiBook Manager and create a fresh code.",
+      "cannot_connect": "Could not connect. Check the computer address, port, and that Home Assistant is enabled in Koba PC Manager.",
+      "invalid_auth": "The pairing code was rejected. Keep the Home Assistant page open in Koba PC Manager and create a fresh code.",
       "invalid_host": "Enter a valid hostname or IP address.",
-      "invalid_pairing_code": "Enter the complete pairing code copied from RedmiBook Manager.",
-      "pairing_unavailable": "Could not pair. Open the Home Assistant page in RedmiBook Manager and check that the laptop is reachable.",
-      "already_paired": "This laptop is already configured. Open its existing integration entry to reconfigure it."
+      "invalid_pairing_code": "Enter the complete pairing code copied from Koba PC Manager.",
+      "pairing_unavailable": "Could not pair. Open the Home Assistant page in Koba PC Manager and check that the computer is reachable.",
+      "already_paired": "This computer is already configured. Open its existing integration entry to reconfigure it."
     },
     "abort": {
-      "already_configured": "This laptop is already configured.",
-      "invalid_discovery": "The laptop advertisement did not include a usable address and device ID.",
-      "wrong_device": "This address belongs to a different laptop.",
+      "already_configured": "This computer is already configured.",
+      "invalid_discovery": "The computer advertisement did not include a usable address and device ID.",
+      "wrong_device": "This address belongs to a different computer.",
       "reauth_successful": "The pairing code has been updated.",
       "reconfigure_successful": "The connection settings have been updated."
     }
@@ -115,19 +115,19 @@
   },
   "exceptions": {
     "denied": {
-      "message": "RedmiBook Manager has not granted this action."
+      "message": "Koba PC Manager has not granted this action."
     },
     "unavailable": {
-      "message": "The laptop or this action is currently unavailable."
+      "message": "The computer or this action is currently unavailable."
     },
     "busy": {
-      "message": "Another laptop action is still running."
+      "message": "Another computer action is still running."
     },
     "unknown_outcome": {
-      "message": "The command outcome is unknown. Check the laptop state before trying again."
+      "message": "The command outcome is unknown. Check the computer state before trying again."
     },
     "command_failed": {
-      "message": "RedmiBook Manager rejected the command."
+      "message": "Koba PC Manager rejected the command."
     },
     "invalid_option": {
       "message": "The selected option is no longer available."

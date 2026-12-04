@@ -203,6 +203,11 @@ sign-in policy.
 
 ## MCP transport
 
+Koba PC Manager advertises `koba-pc-manager` as its MCP server name and
+`koba_pc_` tool names. Existing clients can still call the corresponding
+`redmibook_` names with the same grants and operation IDs. Refresh client tool
+lists after upgrading.
+
 MCP starts with Bearer authentication scoped to the laptop. Existing MCP settings
 retain their selected scope and their token appears as the legacy connection with
 its previous effective permissions. Create one named connection per client. On
