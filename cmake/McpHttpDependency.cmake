@@ -1,5 +1,23 @@
 include(FetchContent)
 
+function(prepare_manager_mingw_httplib_header source_dir output_dir)
+    set(upstream_header "${source_dir}/httplib.h")
+    set(patch "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/patches/cpp-httplib-0.58.0-mingw-thread-exit.patch")
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${upstream_header}" "${patch}")
+    find_package(Git REQUIRED)
+    # Keep FetchContent's verified input intact and preserve the output mtime if
+    # configuration produces the same header.
+    set(staging "${output_dir}/staging")
+    file(MAKE_DIRECTORY "${staging}")
+    file(COPY_FILE "${upstream_header}" "${staging}/httplib.h")
+    execute_process(
+        COMMAND "${CMAKE_COMMAND}" -E env "GIT_CEILING_DIRECTORIES=${output_dir}"
+            "${GIT_EXECUTABLE}" -c core.autocrlf=false apply --no-index "${patch}"
+        WORKING_DIRECTORY "${staging}"
+        COMMAND_ERROR_IS_FATAL ANY)
+    file(COPY_FILE "${staging}/httplib.h" "${output_dir}/httplib.h" ONLY_IF_DIFFERENT)
+endfunction()
+
 function(configure_manager_mcp_http_backend)
     # CMake < 3.13 subprojects otherwise ignore the scoped option values below.
     set(CMAKE_POLICY_DEFAULT_CMP0077 NEW)
@@ -34,7 +52,14 @@ function(configure_manager_mcp_http_backend)
     find_package(Threads REQUIRED)
 
     add_library(manager_mcp_http_backend INTERFACE)
-    target_include_directories(manager_mcp_http_backend SYSTEM INTERFACE "${mcp_httplib_SOURCE_DIR}")
+    set(httplib_include_dir "${mcp_httplib_SOURCE_DIR}")
+    if(MINGW)
+        # MinGW's worker shutdown can release emulated thread storage before C++
+        # destructors run. Share immutable parser tables and keep SNI per session.
+        set(httplib_include_dir "${CMAKE_CURRENT_BINARY_DIR}/mcp-httplib-mingw")
+        prepare_manager_mingw_httplib_header("${mcp_httplib_SOURCE_DIR}" "${httplib_include_dir}")
+    endif()
+    target_include_directories(manager_mcp_http_backend SYSTEM INTERFACE "${httplib_include_dir}")
     target_compile_definitions(manager_mcp_http_backend INTERFACE
         CPPHTTPLIB_MBEDTLS_SUPPORT CPPHTTPLIB_REQUEST_URI_MAX_LENGTH=2048
         CPPHTTPLIB_HEADER_MAX_LENGTH=4096 CPPHTTPLIB_HEADER_MAX_COUNT=32)

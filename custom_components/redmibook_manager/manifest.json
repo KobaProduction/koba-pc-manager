@@ -2,7 +2,7 @@
   "domain": "redmibook_manager",
   "name": "RedmiBook Manager",
   "after_dependencies": ["dhcp"],
-  "codeowners": ["@ArthurKoba"],
+  "codeowners": ["@KobaProduction"],
   "config_flow": true,
   "dependencies": ["zeroconf"],
   "dhcp": [{"registered_devices": true}],

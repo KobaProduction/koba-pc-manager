@@ -1,0 +1,105 @@
+--- a/httplib.h
++++ b/httplib.h
+@@ -5876,7 +5876,7 @@
+   // chunked transfer coding data without the final CRLF.
+
+   // RFC 7230 Section 4.1.2 - Headers prohibited in trailers
+-  thread_local case_ignore::unordered_set<std::string> prohibited_trailers = {
++  static const case_ignore::unordered_set<std::string> prohibited_trailers = {
+       "transfer-encoding",
+       "content-length",
+       "host",
+@@ -12876,7 +12876,7 @@
+ }
+
+ inline const std::set<std::string> &Server::builtin_methods() {
+-  thread_local const std::set<std::string> methods{
++  static const std::set<std::string> methods{
+       "GET",     "HEAD",    "POST",  "PUT",   "DELETE",
+       "CONNECT", "OPTIONS", "TRACE", "PATCH", "PRI"};
+   return methods;
+@@ -19994,28 +19994,17 @@
+   mbedtls_ssl_config_free(&conf);
+ }
+
+-// Thread-local storage for SNI captured during handshake
+-// This is needed because the SNI callback doesn't have a way to pass
+-// session-specific data before the session is fully set up
+-inline std::string &mbedpending_sni() {
+-  static thread_local std::string sni;
+-  return sni;
+-}
+-
+-// SNI callback for Mbed TLS server to capture client's SNI hostname
+-inline int mbedtls_sni_callback(void *p_ctx, mbedtls_ssl_context *ssl,
++// Store the SNI on the connection that supplied it.
++inline int mbedtls_sni_callback(void *, mbedtls_ssl_context *ssl,
+                                 const unsigned char *name, size_t name_len) {
+-  (void)p_ctx;
+-  (void)ssl;
+-
+-  // Store SNI name in thread-local storage
+-  // It will be retrieved and stored in the session after handshake
++  auto session = static_cast<MbedTlsSession *>(mbedtls_ssl_get_user_data_p(ssl));
++  if (!session) { return MBEDTLS_ERR_SSL_BAD_INPUT_DATA; }
+   if (name && name_len > 0) {
+-    mbedpending_sni().assign(reinterpret_cast<const char *>(name), name_len);
++    session->sni_hostname.assign(reinterpret_cast<const char *>(name), name_len);
+   } else {
+-    mbedpending_sni().clear();
+-  }
+-  return 0; // Accept any SNI
++    session->sni_hostname.clear();
++  }
++  return 0;
+ }
+
+ inline void mbedtls_clear_cn_mismatch(uint32_t *flags) {
+@@ -20465,6 +20454,8 @@
+   // verify_hostname().
+   mbedtls_ssl_set_hostname(&session->ssl, nullptr);
+
++  mbedtls_ssl_set_user_data_p(&session->ssl, session);
++
+   // Set BIO callbacks
+   mbedtls_ssl_set_bio(&session->ssl, &session->sock, impl::mbedtls_net_send_cb,
+                       impl::mbedtls_net_recv_cb, nullptr);
+@@ -20542,17 +20533,7 @@
+ }
+
+ inline TlsError accept(session_t session) {
+-  // Same as connect for Mbed TLS - handshake works for both client and server
+-  auto result = connect(session);
+-
+-  // After successful handshake, capture SNI from thread-local storage
+-  if (result.code == ErrorCode::Success && session) {
+-    auto msession = static_cast<impl::MbedTlsSession *>(session);
+-    msession->sni_hostname = std::move(impl::mbedpending_sni());
+-    impl::mbedpending_sni().clear();
+-  }
+-
+-  return result;
++  return connect(session);
+ }
+
+ inline bool connect_nonblocking(session_t session, socket_t sock,
+@@ -20597,18 +20578,7 @@
+ inline bool accept_nonblocking(session_t session, socket_t sock,
+                                time_t timeout_sec, time_t timeout_usec,
+                                TlsError *err) {
+-  // Same implementation as connect for Mbed TLS
+-  bool result =
+-      connect_nonblocking(session, sock, timeout_sec, timeout_usec, err);
+-
+-  // After successful handshake, capture SNI from thread-local storage
+-  if (result && session) {
+-    auto msession = static_cast<impl::MbedTlsSession *>(session);
+-    msession->sni_hostname = std::move(impl::mbedpending_sni());
+-    impl::mbedpending_sni().clear();
+-  }
+-
+-  return result;
++  return connect_nonblocking(session, sock, timeout_sec, timeout_usec, err);
+ }
+
+ inline ssize_t read(session_t session, void *buf, size_t len, TlsError &err) {
