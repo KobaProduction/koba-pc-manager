@@ -9,6 +9,7 @@
 
 namespace {
 using manager::application::overview::RefreshResult;
+using manager::application::shortcuts::VendorInputState;
 class RefreshScenario final : public QObject {
   public:
     explicit RefreshScenario(QCoreApplication &app) : app_(app) {
@@ -50,6 +51,7 @@ class RefreshScenario final : public QObject {
             socket_->write("refreshed 999999999\n");
             manager::application::overview::DeviceState snapshot;
             snapshot.revision = 7;
+            snapshot.vendor_input = VendorInputState::Ready;
             socket_->write(manager::adapters::encode_device_state(snapshot));
         } else if (requests_ == 2) {
             socket_->write("refresh-failed " + token_ + '\n');
@@ -60,6 +62,10 @@ class RefreshScenario final : public QObject {
     void state(const manager::application::overview::DeviceState &value) {
         if (value.revision != 7)
             return;
+        if (value.vendor_input != VendorInputState::Ready) {
+            app_.exit(1);
+            return;
+        }
         fresh_ = true;
         socket_->write("refreshed " + token_ + '\n');
     }

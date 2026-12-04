@@ -101,6 +101,8 @@ class SessionRuntime final {
                   state_.refresh();
                   remote_.refresh();
               }) {
+        QObject::connect(&vendor_, &manager::session::VendorActions::vendorInputChanged, &state_,
+                         &manager::session::DeviceStatePublisher::setVendorInput);
         state_.setMicrophoneReconciliation([this] { vendor_.reconcileMicrophone(); });
         state_.setRemoteReconciliation([this] { remote_.refresh(); });
         state_.setNfcReconciliation([this] { nfc_.refresh(); });

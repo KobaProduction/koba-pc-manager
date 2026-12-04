@@ -32,6 +32,8 @@ class DeviceControlsModel final : public QObject {
     Q_PROPERTY(bool refreshing READ refreshing NOTIFY changed)
     Q_PROPERTY(bool batterySupported READ batterySupported NOTIFY changed)
     Q_PROPERTY(bool profileSupported READ profileSupported NOTIFY changed)
+    Q_PROPERTY(
+        bool vendorShortcutsAvailable READ vendorShortcutsAvailable NOTIFY vendorShortcutsAvailableChanged)
     Q_PROPERTY(bool batteryAvailable READ batteryAvailable NOTIFY changed)
     Q_PROPERTY(bool batteryProtectionEnabled READ batteryProtectionEnabled NOTIFY changed)
     Q_PROPERTY(int batteryPercent READ batteryPercent NOTIFY batteryTelemetryChanged)
@@ -69,6 +71,9 @@ class DeviceControlsModel final : public QObject {
     }
     bool profileSupported() const {
         return profile_supported_;
+    }
+    bool vendorShortcutsAvailable() const {
+        return vendor_shortcuts_available_;
     }
     bool batteryAvailable() const;
     bool batteryProtectionEnabled() const;
@@ -113,6 +118,7 @@ class DeviceControlsModel final : public QObject {
     void batteryTelemetryRefreshRequested();
     void batteryWatchRequested(int intervalMs);
     void batteryTelemetryChanged();
+    void vendorShortcutsAvailableChanged();
     void errorOccurred(const QString &message);
 
   private:
@@ -132,6 +138,7 @@ class DeviceControlsModel final : public QObject {
     void startTask(std::function<TaskResult()> task, bool command = false);
     void applyTaskResult(const TaskResult &result);
     void apply_observations(const TaskResult &result);
+    void accept_control_observations(const application::overview::DeviceState &state);
     void apply_microphone_observations(const TaskResult &result);
     void present_feedback(const TaskResult &result);
     void invalidateState();
@@ -153,6 +160,7 @@ class DeviceControlsModel final : public QObject {
     std::shared_ptr<application::feedback::Presenter> feedback_;
     std::shared_ptr<application::microphone::FirmwareStatePort> firmware_;
     application::microphone::FirmwareState microphone_firmware_;
+    bool vendor_shortcuts_available_{false};
     Preferences &preferences_;
     application::microphone::Observation microphone_state_;
     application::display::Snapshot displays_;

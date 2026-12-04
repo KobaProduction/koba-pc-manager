@@ -124,22 +124,25 @@ void VendorActions::start_source() {
         [delivery](shortcuts::VendorNotification notification) { enqueue(delivery, notification); },
         [delivery](const shortcuts::VendorInputStatus &status) { source_status(delivery, status); });
     qInfo() << "Laptop key input starting:" << static_cast<int>(result.state);
+    report_input_state(result.state);
 }
 void VendorActions::source_status(const std::shared_ptr<Delivery> &delivery,
                                   const shortcuts::VendorInputStatus &status) {
     qInfo() << "Laptop key input:" << static_cast<int>(status.state)
             << QString::fromStdString(status.diagnostic);
-    if (status.state != shortcuts::VendorInputState::Ready) {
-        if (status.state != shortcuts::VendorInputState::Starting) {
-            const std::lock_guard lock(delivery->mutex);
-            ++delivery->microphone_generation;
-        }
-        return;
-    }
     const std::lock_guard lock(delivery->mutex);
+    if (status.state != shortcuts::VendorInputState::Ready &&
+        status.state != shortcuts::VendorInputState::Starting)
+        ++delivery->microphone_generation;
     if (auto *receiver = delivery->receiver)
         QMetaObject::invokeMethod(
-            receiver, [receiver] { receiver->read_initial_microphone(); }, Qt::QueuedConnection);
+            receiver, [receiver, state = status.state] { receiver->report_input_state(state); },
+            Qt::QueuedConnection);
+}
+void VendorActions::report_input_state(shortcuts::VendorInputState state) {
+    emit vendorInputChanged(state);
+    if (state == shortcuts::VendorInputState::Ready)
+        read_initial_microphone();
 }
 void VendorActions::read_initial_microphone() {
     initial_microphone_->start();
@@ -150,6 +153,7 @@ void VendorActions::profile_ready() {
         start_source();
     } catch (...) {
         qWarning() << "Laptop key input unavailable: native profile discovery failed";
+        report_input_state(shortcuts::VendorInputState::Failed);
     }
 }
 VendorActions::~VendorActions() {
@@ -172,6 +176,7 @@ void VendorActions::drain() {
     if (overflow) {
         (void)source_->stop();
         qWarning() << "Laptop key delivery overflow; input stopped, firmware state is unknown";
+        report_input_state(shortcuts::VendorInputState::Overflow);
         return;
     }
     for (const auto &notification : pending)

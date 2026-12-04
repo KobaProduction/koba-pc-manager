@@ -21,6 +21,7 @@ class DeviceStatePublisher final : public QObject {
     explicit DeviceStatePublisher(WorkQueues &work);
     ~DeviceStatePublisher() override;
     void refresh();
+    void setVendorInput(application::shortcuts::VendorInputState status);
     void setRemoteReconciliation(std::function<void()> callback) {
         reconcile_remote_ = std::move(callback);
     }

@@ -118,6 +118,7 @@ QByteArray encode_device_state(const application::overview::DeviceState &state) 
                              {"display", display_json(state.displays)},
                              {"battery", battery_json(state)},
                              {"batteryTelemetry", encode_battery_telemetry(state.battery_telemetry)},
+                             {"vendorInput", QJsonObject{{"status", static_cast<int>(state.vendor_input)}}},
                              {"performance", profile}};
     return QJsonDocument(object).toJson(QJsonDocument::Compact) + '\n';
 }
@@ -135,6 +136,8 @@ std::optional<application::overview::DeviceState> decode_state_object(const QJso
         state.displays.displays.push_back(parse_display(item.toObject()));
     parse_battery(object.value("battery").toObject(), state);
     state.battery_telemetry = decode_battery_telemetry(object.value("batteryTelemetry").toObject());
+    constexpr auto stopped = app::shortcuts::VendorInputState::Stopped;
+    state.vendor_input = status(object.value("vendorInput").toObject(), static_cast<int>(stopped), stopped);
     parse_performance(object.value("performance").toObject(), state);
     return state;
 }

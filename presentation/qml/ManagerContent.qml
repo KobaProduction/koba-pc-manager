@@ -33,6 +33,10 @@ Item {
     }
     Connections {
         target: root.controls
+        function onVendorShortcutsAvailableChanged() {
+            if (!root.controls.vendorShortcutsAvailable && root.hostWindow.page === 2)
+                root.hostWindow.page = 0
+        }
         function onErrorOccurred(message: string) {
             root.showError(message)
         }
@@ -87,6 +91,7 @@ Item {
                         required property var modelData
                         readonly property int pageIndex: modelData.page
                         objectName: "navigation" + pageIndex
+                        visible: pageIndex !== 2 || root.controls.vendorShortcutsAvailable
                         text: modelData.title
                         flat: true
                         highlighted: (root.hostWindow.page === 6 ? 4 : root.hostWindow.page) === pageIndex
@@ -117,7 +122,7 @@ Item {
                 pageProperties: ({ "manager": root.manager, "controls": root.controls, "about": root.about })
             }
             LazyPage {
-                selected: root.hostWindow.page === 2
+                selected: root.hostWindow.page === 2 && root.controls.vendorShortcutsAvailable
                 pageSource: Qt.resolvedUrl("pages/HotkeysPage.qml")
                 pageProperties: ({ "manager": root.manager })
             }

@@ -5,6 +5,7 @@
 #include "application/microphone/control_port.hpp"
 #include "application/microphone/firmware_state_port.hpp"
 #include "application/performance/performance_control.hpp"
+#include "application/shortcuts/vendor_input_port.hpp"
 #include <cstdint>
 
 namespace manager::application::overview {
@@ -20,6 +21,7 @@ struct DeviceState {
     performance::Observation performance;
     performance::Status performance_capability{performance::Status::Unavailable};
     microphone::FirmwareState microphone_firmware;
+    shortcuts::VendorInputState vendor_input{shortcuts::VendorInputState::Stopped};
     bool operator==(const DeviceState &) const = default;
 };
 } // namespace manager::application::overview

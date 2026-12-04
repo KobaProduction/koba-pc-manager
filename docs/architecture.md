@@ -82,7 +82,9 @@ Vendor charge/performance reads and writes have separate compatibility gates;
 firmware identity is not inferred from a translated display label. See
 [hardware investigation](hardware-investigation.md). Qualified vendor events are decoded
 behind the application input port and routed in resident session composition; Linux
-returns NotImplemented. An accepted firmware request is not proof of an effective charge limit.
+returns NotImplemented. The session publishes input readiness with device state, so
+the Manager only shows the vendor Hotkeys page when a qualified backend is running.
+An accepted firmware request is not proof of an effective charge limit.
 
 The development CLI is an explicit composition for native-adapter diagnostics, not a
 production privileged command endpoint. [Development runtime](dev-runtime.md) starts

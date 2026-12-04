@@ -2,6 +2,7 @@
 #include "presentation/device_controls_model.hpp"
 #include <QCoreApplication>
 #include <algorithm>
+#include <utility>
 namespace manager::presentation {
 namespace {
 template <class Status> QString support_error(Status status) {
@@ -153,10 +154,16 @@ QVariantMap DeviceControlsModel::builtinDisplay() const {
             {QStringLiteral("selectedRates"), rate_values(selected)}};
 }
 void DeviceControlsModel::acceptState(const application::overview::DeviceState &state) {
+    const bool ready = state.vendor_input == application::shortcuts::VendorInputState::Ready;
+    if (std::exchange(vendor_shortcuts_available_, ready) != ready)
+        emit vendorShortcutsAvailableChanged();
     if (battery_telemetry_ != state.battery_telemetry) {
         battery_telemetry_ = state.battery_telemetry;
         emit batteryTelemetryChanged();
     }
+    accept_control_observations(state);
+}
+void DeviceControlsModel::accept_control_observations(const application::overview::DeviceState &state) {
     // A pre-command session snapshot must not overwrite the in-flight control state.
     if (busy_)
         return;

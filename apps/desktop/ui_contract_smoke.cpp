@@ -230,6 +230,7 @@ void preview_device_controls(QQmlApplicationEngine &engine, presentation::Manage
 
 application::overview::DeviceState battery_fixture() {
     application::overview::DeviceState fixture;
+    fixture.vendor_input = application::shortcuts::VendorInputState::Ready;
     fixture.microphone = {application::microphone::Status::Ready, false, "preview"};
     fixture.displays = {application::display::Status::Ready,
                         {{"internal", "Built-in display", 2560, 1600, 120, {60, 120, 165}, true}},
@@ -666,9 +667,18 @@ void preview_fixed_shortcut(QQmlApplicationEngine &engine, presentation::Manager
     });
 }
 
+QQuickItem *enable_vendor_hotkeys_fixture(QQuickWindow &window) {
+    auto *button = find_item(window.contentItem(), QStringLiteral("navigation2"));
+    auto *controls = window.property("controls").value<presentation::DeviceControlsModel *>();
+    if (button == nullptr || controls == nullptr || button->isVisible())
+        return nullptr;
+    controls->acceptState(battery_fixture());
+    return button->isVisible() ? button : nullptr;
+}
+
 void preview_hotkeys(QQmlApplicationEngine &engine, presentation::ManagerModel &model, const QString &path) {
     auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
-    auto *button = find_item(window->contentItem(), QStringLiteral("navigation2"));
+    auto *button = enable_vendor_hotkeys_fixture(*window);
     if (button == nullptr || !QMetaObject::invokeMethod(button, "clicked") ||
         engine.rootObjects().first()->property("page").toInt() != 2) {
         QCoreApplication::exit(1);

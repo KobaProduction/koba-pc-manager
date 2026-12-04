@@ -156,6 +156,10 @@ void DeviceStatePublisher::refresh() {
     refresh_local();
     refresh_firmware();
 }
+void DeviceStatePublisher::setVendorInput(application::shortcuts::VendorInputState status) {
+    state_.vendor_input = status;
+    publish(state_);
+}
 void DeviceStatePublisher::complete() {
     deadline_.stop();
     busy_ = false;

@@ -21,12 +21,15 @@ namespace manager::session {
 // Session composition: firmware intent -> explicit Windows Audio action; profile
 // announcements remain observations and never cause a second firmware write.
 class VendorActions final : public QObject {
+    Q_OBJECT
   public:
     VendorActions(presentation::Preferences &preferences, presentation::OsdPresenter &osd, WorkQueues &work,
                   std::function<void()> open_manager, std::function<void()> open_tray,
                   std::function<void()> state_changed = {});
     ~VendorActions() override;
     void reconcileMicrophone();
+  signals:
+    void vendorInputChanged(application::shortcuts::VendorInputState state);
 
   private:
     struct Delivery {
@@ -71,6 +74,7 @@ class VendorActions final : public QObject {
     void present_microphone_result();
     void complete_display();
     void start_source();
+    void report_input_state(application::shortcuts::VendorInputState state);
     void profile_ready();
     void read_initial_microphone();
     static void source_status(const std::shared_ptr<Delivery> &delivery,
