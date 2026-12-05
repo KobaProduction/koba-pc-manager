@@ -18,14 +18,16 @@ Technical contracts are maintained in English as the shared source of truth.
 
 - [Architecture and extension points](architecture.md): source navigation and adding OS/device adapters.
 - [Product contract](product.md): implemented behavior, ownership and limits.
-- [Module layout](module-layout.md): target architecture blueprint, distinct from today's file layout.
+- [Module layout](module-layout.md): Cargo crate ownership and dependencies.
 - [Component contracts](component-contracts.md), [process lifetimes](process-lifecycle.md),
   [daemon preferences](preference-authority.md): IPC, state and authority.
 - [Tray presets](tray-presets.md), [Windows power controls](windows-power-controls.md),
-  [Qt UI conventions](qt-ui-conventions.md): feature and presentation contracts.
+  [Interface conventions](interface.md): feature and presentation contracts.
 - [Firmware investigation](hardware-investigation.md): evidence, exact qualified identity and native operations.
 - [Development/quality](development.md), [isolated previews](dev-runtime.md),
   [Windows installation](windows-installation.md), [releases](releasing.md).
+- [Local IPC](../contracts/local_api/v1/README.md), [runtime diagnostics](runtime-diagnostics.md)
+  and [test coverage](test-coverage.md).
 
 Implementation details belong to source. Mutable bugs and feature requests belong
 in [Issues](https://github.com/KobaProduction/koba-pc-manager/issues).

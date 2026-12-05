@@ -17,8 +17,8 @@ release. The workflow creates its immutable tag only after the matrix succeeds.
 
 ## Version and immutable builds
 
-Git is the sole version authority. `tools/git-version.py` is shared by every CMake
-configuration, local packaging and CI. There is no editable version file, local
+Git is the sole version authority. `tools/git-version.py` supplies the Cargo
+runtime manifests and packaging identity locally and in CI. There is no editable version file, local
 build counter, timestamp identity or CI-run-number version override.
 
 The nearest first-parent version tag supplies the release series. Each subsequent
@@ -37,8 +37,8 @@ payload identity. UI shows the Git release label; About/runtime diagnostics expo
 the payload identity. Local package filenames use `-dirty-<12 hex characters>`:
 one shortened SHA-256 of the complete payload identity, covering both the commit
 and uncommitted content. For example,
-`KobaPCManager-1.2.0-dirty-0123456789ab-x86_64.exe`.
-Windows installers omit the redundant OS name; archives retain their platform.
+`KobaPCManager-1.2.0-x86_64-dirty-0123456789ab.exe`.
+The extension identifies the package format.
 Clean release filenames keep the version and architecture without the dirty suffix.
 The full identity remains in the manifest and is used for compatibility checks.
 
@@ -65,9 +65,9 @@ or move an existing tag. No commit/publication is authorized merely by a local b
 
 ## Required evidence
 
-1. Full local verify, Debug/Release build and bounded GUI checks.
-2. Portable extraction into a path with spaces, with development paths removed.
-3. Installer/application/uninstaller check in an isolated test location.
+1. Full local verify, release build and bounded GUI checks.
+2. Package payload and digest verification with development paths removed.
+3. Installer, application and removal checks with retained data.
 4. Independent review and a known source commit; no pending source changes.
 5. Windows/Linux CI build, test, deployment and package checks on that revision.
 6. Package checksums and a source-commit link attached to the release.

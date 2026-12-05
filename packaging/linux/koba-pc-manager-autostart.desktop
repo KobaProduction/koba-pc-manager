@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Koba PC Manager session
+Name[ru]=Сеанс Koba PC Manager
+Exec=/usr/lib/koba-pc-manager/start-session
+Icon=production.koba.PCManager
+Terminal=false
+NoDisplay=true

@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Koba PC Manager
+Exec=koba-pc-manager
+Icon=production.koba.PCManager
+Terminal=false
+Categories=Settings;HardwareSettings;

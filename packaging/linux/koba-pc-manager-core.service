@@ -1,0 +1,21 @@
+[Unit]
+Description=Koba PC Manager machine diagnostics
+
+[Service]
+ExecStart=/usr/lib/koba-pc-manager/koba-core --service
+RuntimeDirectory=koba-pc-manager
+RuntimeDirectoryMode=0755
+UMask=0077
+Restart=on-failure
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_UNIX
+
+[Install]
+WantedBy=multi-user.target

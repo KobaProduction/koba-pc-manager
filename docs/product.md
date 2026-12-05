@@ -2,18 +2,17 @@
 
 ## Scope and supported hardware
 
-Koba PC Manager is a native C++20/Qt Quick manager for laptops and desktops. Git owns
+Koba PC Manager is a native Rust and egui manager for laptops and desktops. Git owns
 the version and payload identity, as specified by the [release policy](releasing.md).
 OS adapters supply general controls and hardware adapters qualify model-specific features.
 Windows hardware acceptance targets Redmi Book Pro 16 2024, XIAOMI TM2309/V24C1,
-BIOS RMAMT6B0P0A0A. Linux retains shared contracts and build/package paths; deep
-Linux desktop/hardware acceptance is deferred. No WebView, cloud account or usage
+BIOS RMAMT6B0P0A0A. Ubuntu DEB and Fedora RPM installation and headless runtime have been verified. Linux firmware and physical NFC acceptance remain pending. No WebView, cloud account or usage
 telemetry is required. See [validation](validation.md) for the acceptance boundary
 and [hardware investigation](hardware-investigation.md) for qualification evidence.
 
 ## Interface
 
-Navigation order is Overview, Device, Hotkeys, Settings, About. Overview projects
+Navigation order is Overview, Device, Hotkeys, Home Assistant, MCP, Settings and About. Overview projects
 assembled controls and observed device state. Device combines battery telemetry,
 charge limit/manual energy saver, microphone, internal display and useful known
 BIOS/system-board identity. No duplicate Diagnostics or separate Battery navigation
@@ -21,7 +20,7 @@ page is needed. About owns runtime/version details, connectivity and licenses.
 Unknown identity fields and absent capabilities are omitted, not filled with
 unsupported-control placeholder cards.
 
-Manager uses Fluent controls, System/Light/Dark appearance and System/English/Russian
+Manager uses egui, System/Light/Dark appearance and System/English/Russian
 language selection. Changes apply live across clients through daemon preferences.
 Light selected controls use a black accent; custom drawing inherits centralized
 palettes. The startup shell applies received preferences before exposure; if the
@@ -29,7 +28,7 @@ handshake stalls, it shows the system appearance after a bounded presentation
 deadline and applies the saved palette when the authoritative snapshot arrives.
 It loads content asynchronously behind a centered animated spinner, without skeletons or
 loading text. Offline/retry states stay in the same window. Follow
-[Qt UI conventions](qt-ui-conventions.md).
+[Interface conventions](interface.md).
 
 Left-click tray toggles its compact dashboard; right-click opens its menu. The
 header combines title/version and compact monochrome power, charge-policy,

@@ -13,30 +13,14 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  core:
-    name: Framework-independent core / ${{ matrix.os }}
-    runs-on: ${{ matrix.os }}
-    strategy:
-      matrix:
-        os: [windows-2022, ubuntu-24.04]
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-        with:
-          fetch-depth: 0
-      - name: Configure without Qt
-        run: cmake -S . -B build/core -DMANAGER_BUILD_DESKTOP=OFF -DBUILD_TESTING=ON
-      - name: Build
-        run: cmake --build build/core --config Release --parallel 4
-      - name: Test
-        run: ctest --test-dir build/core -C Release --output-on-failure --no-tests=error
   desktop:
-    name: ${{ matrix.os }} / ${{ matrix.configuration }}
+    name: Rust / ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
         os: [windows-2022, ubuntu-24.04]
-        configuration: [Debug, Release]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -44,77 +28,59 @@ jobs:
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
         with:
           python-version: '3.12'
-      - name: Linux dependencies
+      - name: Pinned Rust toolchain
+        run: rustup toolchain install 1.95.0 --profile minimal --component rustfmt --component clippy
+      - name: Home Assistant test dependencies
+        run: python -m pip install aiohttp cryptography
+      - name: Linux build and packaging dependencies
         if: runner.os == 'Linux'
-        timeout-minutes: 10
         run: |
-          if [ -f /etc/apt/apt-mirrors.txt ]; then
-            printf '%s\n' 'https://archive.ubuntu.com/ubuntu/' | sudo tee /etc/apt/apt-mirrors.txt > /dev/null
-          fi
-          printf '%s\n' 'Acquire::Retries "2";' 'Acquire::http::Timeout "30";' 'Acquire::https::Timeout "30";' | sudo tee /etc/apt/apt.conf.d/99-redmibook-ci > /dev/null
           sudo apt-get update
-          sudo apt-get install -y ninja-build clang-format-19 clang-tidy-19 libgl1-mesa-dev libxkbcommon-dev libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-keysyms1 libxcb-shape0 libxcb-xinerama0 libegl1 dpkg-dev
-      - name: Windows LLVM 19
-        if: runner.os == 'Windows'
-        run: python -m pip install -r tools/requirements-quality.txt
+          sudo apt-get install -y pkg-config libssl-dev rpm dpkg-dev iproute2 util-linux
       - name: Windows installer tool
         if: runner.os == 'Windows'
         run: choco upgrade nsis --version=3.11 --allow-downgrade --yes --no-progress
-      - uses: jurplel/install-qt-action@a9c63c7c123f3069cff414e7e482d95dfa9d8125
-        with:
-          version: '6.10.2'
-          arch: ${{ runner.os == 'Windows' && 'win64_mingw' || 'linux_gcc_64' }}
-          modules: qtwebsockets
-          tools: ${{ runner.os == 'Windows' && 'tools_mingw1310,qt.tools.win64_mingw1310' || '' }}
-          aqtversion: '==3.3.0'
-      - name: Windows tool paths
+      - name: Verify the workspace and integration
+        shell: bash
+        run: sh tools/verify-rust.sh
+      - name: Build Windows installer
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          $qtTools = Join-Path (Split-Path (Split-Path $env:QT_ROOT_DIR)) 'Tools'
-          (Join-Path $qtTools 'mingw1310_64/bin') >> $env:GITHUB_PATH
-      - name: Configure
-        shell: bash
-        run: cmake -S . -B build/ci -G Ninja -DCMAKE_BUILD_TYPE=${{ matrix.configuration }} -DCMAKE_PREFIX_PATH="$QT_ROOT_DIR" -DCMAKE_EXPORT_COMPILE_COMMANDS=ON -DBUILD_TESTING=ON
-      - name: Build
-        run: cmake --build build/ci --parallel 4
-      - name: Quality
-        run: cmake --build build/ci --target quality --parallel 2
-      - name: Tests
-        run: ctest --test-dir build/ci --output-on-failure --no-tests=error
-      - name: Deploy
-        if: matrix.configuration == 'Release'
-        run: cmake --install build/ci --prefix "${{ github.workspace }}/build/stage"
-      - name: Package
-        if: matrix.configuration == 'Release'
-        run: cpack --config build/ci/CPackConfig.cmake
-      - name: Verify deployed Windows application
-        if: matrix.configuration == 'Release' && runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          ./tools/verify-windows-package.ps1 -PackageDirectory (Join-Path $pwd 'dist')
-      - name: Verify deployed Linux application
-        if: matrix.configuration == 'Release' && runner.os == 'Linux'
+          ./tools/build-rust-installer.ps1 -Makensis "${env:ProgramFiles(x86)}/NSIS/makensis.exe"
+      - name: Build and verify Linux packages
+        if: runner.os == 'Linux'
         shell: bash
         run: |
-          app="$PWD/build/stage/bin/redmibook-manager"
-          cd /tmp
-          env -u QT_PLUGIN_PATH -u QML_IMPORT_PATH -u QML2_IMPORT_PATH -u LD_LIBRARY_PATH PATH=/usr/bin:/bin QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software timeout 20 "$app" --smoke-test
+          sh tools/build-linux-packages.sh
+          dpkg-deb --contents dist/*.deb
+          rpm --query --package --list dist/*.rpm
+      - name: Verify the packaged session with the Home Assistant client
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          payload=$(mktemp -d)
+          trap 'rm -rf -- "$payload"' EXIT
+          dpkg-deb --extract dist/*.deb "$payload"
+          sudo unshare --net -- sh -ec '
+            ip link set lo up
+            exec runuser -u "$1" -- "$2" "$3" --bin-directory "$4"
+          ' sh "$(id -un)" "$(command -v python)" "$PWD/tests/test_rust_hacs_pairing.py" \
+            "$payload/usr/lib/koba-pc-manager"
       - name: Upload packages
-        if: matrix.configuration == 'Release'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: packages-${{ runner.os }}
           path: |
-            dist/*.zip
             dist/*.exe
-            dist/*.tar.gz
             dist/*.deb
+            dist/*.rpm
             dist/*.identity.json
           if-no-files-found: error
 
   release:
-    needs: [core, desktop]
+    needs: [desktop]
     if: github.event_name == 'push' && github.ref == 'refs/heads/release'
     runs-on: ubuntu-24.04
     permissions:
@@ -137,9 +103,17 @@ jobs:
         run: |
           set -euo pipefail
           python - <<'PY' > release-identity.txt
-          import glob, json, os
-          identities = [json.load(open(path)) for path in glob.glob('packages/*.identity.json')]
-          assert identities, 'Package identity missing'
+          import hashlib, json, os
+          from pathlib import Path
+          packages = Path('packages')
+          artifacts = [path for path in packages.iterdir() if path.suffix in {'.deb', '.exe', '.rpm'}]
+          assert {path.suffix for path in artifacts} == {'.deb', '.exe', '.rpm'}, 'Package missing'
+          identities = []
+          for artifact in artifacts:
+              identity = json.loads(artifact.with_name(artifact.name + '.identity.json').read_text(encoding='utf-8'))
+              with artifact.open('rb') as binary:
+                  assert hashlib.file_digest(binary, 'sha256').hexdigest() == identity['artifactSha256']
+              identities.append(identity)
           expected = identities[0]
           for identity in identities:
               assert not identity['dirty'] and identity['commit'] == os.environ['GITHUB_SHA']
@@ -153,7 +127,7 @@ jobs:
           if [[ "$GITHUB_REPOSITORY" == 'KobaProduction/redmibook-manager' ]]; then
             # Installed clients expect the old asset names until the bridge release.
             for suffix in 'x86_64.exe' 'Linux-x86_64.deb'; do
-              current="packages/KobaPCManager-$version-$suffix"
+              current="packages/KobaPCManager-$version-${suffix#Linux-}"
               legacy="packages/RedmibookManager-$version-$suffix"
               cp -- "$current" "$legacy"
               cp -- "$current.identity.json" "$legacy.identity.json"

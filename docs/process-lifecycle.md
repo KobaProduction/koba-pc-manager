@@ -8,24 +8,18 @@ manual checks nor the daily notification open a browser. The notification activa
 Manager's update page, including an already open window.
 
 The application update-package port keeps presentation independent of download and
-OS launch details. Qt network/file work runs on a worker, with a 15-second inactivity
+OS launch details. HTTP downloads runs on a worker, with a 15-second inactivity
 timeout, a five-minute total deadline and a 256 MiB package bound. GitHub asset metadata
 supplies the expected size and SHA-256. Only a complete verified atomic download in
 the user's cache can become installable. Destruction requests download cancellation;
 the worker owns its dependencies until completion. Windows verifies the file again
-under a read lock, then launches the installer EXE itself with UAC and its visible
-wizard. Linux opens the verified DEB through the desktop package handler. A launched
-installer is never reported as a completed installation.
+under a read lock, then launches the installer EXE with UAC and its visible
+wizard. On Linux, polkit authorizes the installed maintenance helper, which
+verifies a copy of the DEB or RPM in a root-owned location and passes that copy
+to the native package manager. Both platforms check the installer exit status.
+If installation is cancelled or fails, the verified download stays available for retry.
 
-Manager's loading/recovery shell has a 150 ms presentation deadline after shell
-creation. Slow preference handshakes keep controls disabled and continue independently;
-the deadline does not establish compatibility or cancel IPC. Device identification
-also runs asynchronously with an owned source and a ten-second UI deadline. Optional
-startup timing goes to the application-owned file selected by REDMIBOOK_STARTUP_TRACE.
-QML pages are constructed on first navigation and retained, preserving edits and
-avoiding creation of hidden editors/license dialogs during startup. The main content
-loads page URLs with their initial properties rather than declaring all page components
-inline. Native error dialogs also load on demand, outside the startup import graph.
+The Manager renders a connection state while the compatibility check runs. Device and preference snapshots arrive asynchronously. Offline and retry states stay in the same window.
 
 ## Exact shortcut matching
 
@@ -36,7 +30,7 @@ keys and all remaining keys (including Tab, arrows and function keys) participat
 an extra held key rejects the action. Unavailable input state also rejects actions.
 The capture is event-driven and travels with the vendor packet before queued delivery.
 Fn itself is established by the qualified firmware notification, not invented as a
-Qt key-down event. Performance announcements are state observations, not shortcut
+Windows key-down event. Performance announcements are state observations, not shortcut
 activations: they reconcile observed state and enter the shared OSD change/deduplication
 path independently of held keys or keyboard-snapshot availability. The qualified ACPI
 path changes the profile before WMI delivery; no firmware suppression command is known.
@@ -47,7 +41,7 @@ Define shared interfaces before implementing Windows/Linux hosts. Product roles
 do not depend on SCM, systemd, tray availability or a fixed executable count.
 The current application has separate Manager, tray, resident session/OSD
 and machine executables. Windows provides diagnostic and qualified firmware IPC;
-Linux machine hosting remains unavailable. Git owns version and payload identity;
+the Linux system host exposes system diagnostics. Git owns version and payload identity;
 see [release policy](releasing.md).
 
 | Component | Responsibility | Lifetime |
@@ -62,7 +56,7 @@ These are logical modules, not five required executables. Composition roots choo
 OS-specific process boundaries while preserving privilege/lifetime boundaries.
 Tray/settings may share a client process. Session runtime may load an OSD renderer
 on demand or supervise a helper. Destroying tray must not destroy input/event
-subscriptions or the OSD host. Do not keep the settings QML engine resident merely
+subscriptions or the OSD host. Do not keep the settings window resident merely
 to maintain background operation.
 
 Closing tray, closing settings, disabling OSD, disabling bindings and stopping
@@ -83,7 +77,7 @@ silently retaining a healthy state. Diagnostic access remains available.
 The session coalesces up to eight concurrent probes into one core request and
 returns the result to every waiting live client, coalescing diagnostic feedback.
 
-The resident session owns separate bounded Qt thread pools for input commands
+The resident session owns separate bounded workers for input commands
 (two workers) and device observations (three workers). Telemetry cannot occupy the
 command queue. Native dependencies are captured by shared ownership; completion
 signals deliver results to the session event loop. Pools outlive their controllers
@@ -98,7 +92,7 @@ events still request an immediate refresh. The machine charge-policy guard retai
 its independent ten-second safety cadence.
 
 Refresh-rate OSD is shown as soon as the native adapter returns its observed
-result. It does not wait for a second Qt refresh-rate notification or a fixed
+result. It does not wait for a second refresh-rate notification or a fixed
 settling delay. Failure deadlines and the OSD display duration remain separate.
 
 Tray replacement is serialized per user/session: hold a handover lock, request
@@ -115,7 +109,7 @@ the bounded wait, report failure and leave it in place.
 | Session host | User-logon/session adapter | Graphical-session adapter, systemd user or desktop autostart |
 | Input | Verified hotkey/device/vendor adapter | Wayland portal/compositor or X11 adapter; device events where justified |
 | Feedback | Session-owned OSD and separate OS notification adapter | Desktop/compositor-supported OSD and notification adapters |
-| Local transport | Authenticated local named pipe | Authenticated D-Bus or Unix socket, choose before implementing |
+| Local transport | Authenticated local named pipe | Unix sockets with peer credential verification |
 
 Windows services cannot render ordinary desktop UI directly. A privileged Linux
 daemon must not acquire the user's display connection as its rendering strategy.
@@ -133,7 +127,7 @@ may prevent OSD over secure/exclusive surfaces; do not promise unrestricted disp
 Windows OSD is a non-activating, input-transparent topmost window. Each feedback
 presentation raises its native HWND above the current ordinary/topmost window stack
 with SetWindowPos(HWND_TOPMOST, SWP_NOACTIVATE); it never activates Manager or takes
-focus away from fullscreen content. The Qt hint remains the portable baseline.
+focus away from fullscreen content.
 The isolated Windows layer test creates its own fullscreen/topmost competitor on a
 separate desktop without switching the user's desktop. It verifies z-order and
 non-activation, not game-specific exclusive presentation or secure-desktop visibility.
@@ -141,7 +135,7 @@ non-activation, not game-specific exclusive presentation or secure-desktop visib
 ## Interfaces and event flow
 
 Read [component contracts](component-contracts.md) before adapter implementation.
-Inner contracts use standard C++; Qt/OS/transport types remain outside.
+Inner contracts use platform-independent Rust. OS and transport types belong to the outer layer.
 
 Input/device event -> normalized intent -> authorized use case -> verified result/
 state event -> session feedback policy -> OSD/notification presenter.

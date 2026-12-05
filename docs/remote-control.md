@@ -48,9 +48,9 @@ time-series database merely to expose current statistics.
 
 ## Shared authority and boundaries
 
-The dependency direction remains `apps -> adapters -> application -> domain`.
-Application contracts use standard C++ value types, narrow ports, typed parameters
-and results. Qt, JSON-RPC, Win32 and D-Bus types stay in adapters.
+The Rust domain owns typed parameters, outcomes and permission policy. The
+resident session composes adapters that translate transport requests into those
+types. JSON-RPC, Win32 and D-Bus types stay in their adapters.
 Transport mappings do not own hardware policy. Composition supplies only supported
 capabilities and routes qualified firmware commands through the machine authority.
 Remote requests cannot bypass compatibility checks, native qualification or an
@@ -62,7 +62,7 @@ independently from the product version. Existing local IPC continues to authenti
 the session and check exact component version/build compatibility. A remote client
 cannot nominate another user's session or supply its own privileged identity.
 
-The shared API belongs in `application/remote_control/model.hpp` and `service.hpp`.
+The shared integration types live in `rust/domain/src/integrations.rs`; session adapters live in `rust/session/src/remote`.
 Its capability vocabulary is `brightness`, `volume`, `media`, `session_lock`,
 `shutdown`, `firmware_profile`, `power_scheme` and `telemetry`. Source declarations
 own exact typed command/result shapes; transport adapters map those declarations
@@ -249,13 +249,7 @@ does not interrupt a native call that already started.
 
 ## Libraries and distribution
 
-Reuse Qt Network for existing authenticated local IPC and Qt's event delivery.
-Use Qt WebSockets for the Home Assistant transport and Home Assistant's aiohttp client on the integration side.
-
-Use cpp-httplib for MCP HTTP/HTTPS and Mbed TLS for the managed TLS identities.
-Qt WebSockets handles the encrypted Home Assistant connection.
-Versions, checksums and installed notices are defined in `cmake/McpHttpDependency.cmake`.
-Both network adapters forward to the same resident authority.
+The session uses Tokio, Axum and rustls for remote transport. Home Assistant uses its aiohttp client and pins the device certificate. Both integration listeners share the session's observed state and action routing. Cargo.lock pins the dependencies; package notices travel with the binaries.
 
 ## Acceptance evidence
 

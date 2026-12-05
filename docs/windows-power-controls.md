@@ -1,10 +1,8 @@
 # Windows brightness and energy saver
 
-`application/display/brightness_port.hpp` owns internal-panel brightness.
-`application/power/saver_port.hpp` owns manual energy-saver control and observation.
-Platform factories are selected in CMake. Linux currently assembles neither module;
-absent capabilities contribute no controls or preset actions. Manager shares the
-same native adapter instances between its controls and preset executor.
+The Windows session owns the brightness and energy-saver adapters in
+`rust/session/src`. Interactive controls and presets use the same session
+operations. Available controls reflect the qualified capability snapshot.
 
 Brightness uses ROOT/WMI WmiMonitorBrightness and WmiMonitorBrightnessMethods.
 Only a unique active instance is accepted. WmiSetBrightness uses zero transition
@@ -26,7 +24,7 @@ energy-saver level. Subscription parameters and callback context remain owned un
 unregistration; hidden UI does not require repeated native polling of this state.
 The application port exposes an RAII observation subscription. The single native
 observer fans out real state changes; callbacks only enqueue asynchronous model reads.
-Detaching a subscription drains callbacks before its QObject consumer is destroyed.
+The session shuts down its native notification host before releasing the callback context.
 One model-owned ten-second reconciliation task recovers missed events; pages do not
 own polling timers. Unchanged snapshots publish no UI change, and background reads
 never set command-busy/disable the energy-saver switch. Explicit writes still have

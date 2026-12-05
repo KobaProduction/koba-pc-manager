@@ -29,19 +29,8 @@ mouse/keyboard control or production setting changes were used.
 
 ![Hidden factory preset / Скрытый стандартный пресет](images/presets-dark.png)
 
-## Reproduce / Повторить
+## Current preview / Текущая версия
 
-Use a configured Windows build tree with the pinned Qt kit. This command builds
-only preview targets and renders into .tools; it does not install or access hardware.
-Используйте настроенный Windows build tree с закреплённой версией Qt. Команда
-собирает только превью и создаёт снимки, без установки и аппаратных действий.
+The gallery above records the previous interface. Use the [Rust application capture](dev-runtime.md) to render the current Manager.
 
-```powershell
-cd <checkout>
-./tools/render-previews.ps1 -BuildDirectory build/release -Build -PresetSettings -Style FluentWinUI3 -Theme Dark
-```
-
-Repeat with `-Theme Light` for light-theme captures. The script renders both tray
-palettes. Fixture capabilities vary; screenshots need not show every supported
-production feature. Preview source lives in tests/ui_preview.cpp and the desktop
-preview composition; the screenshot is not a photo of the owner's desktop.
+Выше показана предыдущая версия. Для текущего интерфейса используйте [снимок приложения на Rust](dev-runtime.md).

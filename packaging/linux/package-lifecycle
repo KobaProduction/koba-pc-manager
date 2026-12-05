@@ -1,0 +1,34 @@
+#!/bin/sh
+set -eu
+
+core=koba-pc-manager-core.service
+session=koba-pc-manager-session.service
+
+user_services() {
+    action=$1
+    loginctl list-users --no-legend --no-pager 2>/dev/null |
+    while read -r uid account _; do
+        case "$uid" in ''|*[!0-9]*) continue ;; esac
+        [ -S "/run/user/$uid/bus" ] || continue
+        runuser -u "$account" -- env "XDG_RUNTIME_DIR=/run/user/$uid" \
+            "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$uid/bus" systemctl --user daemon-reload || true
+        runuser -u "$account" -- env "XDG_RUNTIME_DIR=/run/user/$uid" \
+            "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$uid/bus" systemctl --user "$action" "$session" || true
+    done
+}
+
+[ -d /run/systemd/system ] || exit 0
+case "$1" in
+    configure)
+        systemctl daemon-reload
+        systemctl enable "$core"
+        systemctl restart "$core"
+        user_services try-restart
+        ;;
+    remove)
+        user_services stop
+        systemctl disable --now "$core" || true
+        ;;
+    cleanup) systemctl daemon-reload ;;
+    *) exit 2 ;;
+esac

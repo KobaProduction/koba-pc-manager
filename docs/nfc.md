@@ -1,14 +1,10 @@
 # Built-in NFC tag
 
-The NFC feature belongs to the resident user session. Manager is an IPC client;
-closing Manager does not stop observation. The shared application port and NDEF
-format live in `application/nfc`, Type 5/NTAG handling in `adapters/nfc`, native
-transports in `adapters/{windows,linux}/nfc`, and presentation in
-`presentation/nfc_model.*` and `presentation/qml/pages/NfcCard.qml`.
-`manager_nfc_application` contains only standard C++ message/draft rules and
-the checked-write use case. `manager_nfc` supplies native tag adapters and is
-assembled in the session, never linked by the presentation target. The IPC
-adapter invokes the application write use case on the session worker.
+The resident session owns NFC observation and checked writes. The Manager is an
+IPC client, so observation continues after it closes. `rust/domain/src/nfc`
+owns the NDEF and Type 5 codecs and the draft rules. `rust/local-ipc/src/nfc.rs`
+owns the session protocol. The session composes the Windows and Linux transports
+and schedules native work. The editor lives in `rust/manager/src/nfc.rs`.
 
 ## Capability and product boundary
 
@@ -21,7 +17,7 @@ not a particular phone, identity or completed phone transaction.
 
 Manager shows the feature only when an actual module is discovered. Present but
 denied, busy, incompatible or failed modules retain their diagnostic state. A
-missing module contributes no card. There are no OS-name branches in QML.
+missing module contributes no card. The Device page follows the capability snapshot.
 
 The NFC card shows the module model, status, nearby NFC field and occupied memory.
 The heading places NFC and its module model on one row; state and memory share
@@ -73,9 +69,9 @@ does not write. The encoded draft size is checked against the adapter's exact
 `max_content_size`, including short/extended TLV length and any retained terminator.
 Field-only observations do not reset or repopulate the editor. A changed message
 invalidates its captured expectation; drafts are never silently rebased.
-The framework-independent `application/nfc/Draft` owns record mutation, opaque
+The framework-independent `koba_domain::nfc::Draft` owns record mutation, opaque
 record/ID preservation, cancellation, conflict detection and write preparation.
-The Qt model translates input and results and exposes notifications; QML owns
+The Manager translates input and results for presentation and owns
 only presentation and modal navigation. There is no parallel single-record write API.
 
 Record order matters: Android dispatch uses the first record to select handling;
@@ -90,11 +86,10 @@ restore-original action. Import loads a standard `.ndef` file into the draft;
 export saves the draft when editing, otherwise the observed complete NDEF. Neither
 action writes hardware. The session has no NFC archive endpoint and creates no
 automatic copies. Previously created backup files are left on disk unchanged.
-Import/export use the injected `FilePort` and `adapters/storage/nfc_files` worker
-adapter. The UI never performs file I/O. File requests are capped at 2048 bytes,
-serialized per adapter and have a ten-second UI deadline. A timed-out native file
-operation remains owned until completion; it cannot apply a late import to a closed
-or different draft, and no automatic retry occurs. Atomic export uses QSaveFile.
+The Manager runs the native file chooser and file operations on a worker. Imports
+are capped at 2048 bytes and the editor checks that the result still belongs to
+its open draft. Export stages the data in the destination directory and replaces
+the destination after the staged file has been flushed.
 
 NXP EEPROM access NACKs while `EEPROM_WR_BUSY` is set; session-register access is
 still available and the chip provides no EEPROM-ready interrupt. Only an explicit
@@ -130,16 +125,7 @@ interaction are separate from compilation and WSL absence checks.
 
 ## Validation and sources
 
-`nfc-tag-contract` covers NDEF/Type 5 parsing, EEPROM preservation, stale/active-field
-rejection and unconfirmed writes. `nfc-session-contract` covers asynchronous IPC,
-compatibility, bounded input and stale-content rejection. `nfc-preview` renders the
-actual QML card offscreen without accessing hardware. `nfc-draft-contract` checks
-the standard-C++ draft/write boundary independently of Qt and platform adapters.
-`nfc-composer-contract` includes asynchronous file round trips and the model's
-preservation/conflict behavior. `nfc-probe` is an explicit
-hardware diagnostic, excluded from automated hardware-independent CTest runs.
-Its `--roundtrip <backup.ndef>` action performs a reversible test write and restores
-the original valid NDEF; `--events` checks subscription and cancellation.
+Rust workspace tests cover the NDEF and Type 5 domain codecs, including URI prefixes and Russian text. Installed tests check the session and native driver path. A test write preserves the original message and restores it only after reading back the temporary value.
 
 On the qualified Windows laptop, native reading, confirmed write/restore and
 interrupt subscription/cancellation passed. The complete readable user-memory

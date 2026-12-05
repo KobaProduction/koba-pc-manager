@@ -7,13 +7,13 @@ vendor/product subfolders below are our product decision.
 
 | Content | Location | Writer |
 | --- | --- | --- |
-| Executables, Qt runtime, read-only resources and licenses | Program Files/Koba Production/Redmibook Manager | Elevated installer/updater only |
+| Executables, read-only resources and licenses | Program Files/Koba Production/Redmibook Manager | Elevated installer/updater only |
 | User settings, including Mi-key bindings and window preferences | LocalAppData/Koba Production/Redmibook Manager/settings.json | That user's resident session daemon only |
 | User logs and cache | LocalAppData/Koba Production/Redmibook Manager/logs and cache | That user's processes |
 | Machine charge policy and write journal | ProgramData/Koba Production/Redmibook Manager/service | LocalService, SYSTEM and administrators |
 | Future service logs | ProgramData/Koba Production/Redmibook Manager/logs | Authorized service and administrators |
 | Temporary files | A unique owned subdirectory of the Windows temporary directory | The creating process |
-| Start-menu shortcuts | Common Programs/Redmibook Manager | Elevated installer |
+| Start-menu shortcuts | Common Programs/Koba PC Manager | Elevated installer |
 
 Typical full roots are C:/Program Files, C:/ProgramData and
 C:/Users/<user>/AppData/Local. They are examples, not paths to hard-code.
@@ -25,8 +25,7 @@ profile, the current working directory or the development checkout.
 Settings are local because hotkey commands, device choices and hardware capabilities
 belong to this computer. Do not put them into Roaming AppData implicitly. If portable
 preferences become a product feature, define a separate explicit export/import or
-roaming policy. The portable ZIP also uses user data outside its binaries by default;
-a truly self-contained writable portable mode needs a separate acceptance decision.
+roaming policy. A self-contained writable portable mode needs a separate acceptance decision.
 
 Program Files remains read-only to ordinary users. Do not grant Users/Everyone write
 access to it. Setup creates its ProgramData
@@ -42,8 +41,7 @@ owned product subdirectories. Do not recursively delete the shared Koba Producti
 
 The Windows installer installs binaries, licenses, shortcuts, uninstall registration,
 a LocalService machine host and a Task Scheduler logon task for the user's session host.
-The native Manager and tray remain ordinary-user processes. The resident session alone persists preferences using AppLocalDataLocation and
-atomic QSaveFile writes. Manager/tray use IPC; installed binaries are never writable data.
+The native Manager and tray remain ordinary-user processes. The resident session alone persists preferences in the stable Local AppData directory with atomic file replacement. Manager/tray use IPC; installed binaries are never writable data.
 The machine host owns the qualified charge/performance command allowlist; the GUI
 never acquires administrator rights. TM2309 firmware read/write acceptance succeeded
 under LocalService, so no LocalSystem account is required. Setup provisions the service
@@ -84,7 +82,7 @@ prevents duplicates within one user session. Setup checks task registration befo
 removing the legacy HKLM Run entry, and reports registration failure as an installation
 error. Uninstall removes the task. This avoids Windows Explorer's discretionary Run
 startup delay, but does not guarantee a fixed startup time under arbitrary system load.
-Keep the stable Qt application name/data directory separate from the RedmiBook
+Keep the stable product data directory separate from the RedmiBook
 display name so presentation branding does not relocate existing user settings.
 
 Registration, SCM start/stop and relaunching the exact sign-in command are separate
@@ -96,8 +94,7 @@ Updates use Restart Manager to quiesce owned executable/DLL users and restore pr
 clients. An upgrade configures the service without starting an intentionally stopped
 or disabled host; an originally running host is restarted and probed. Fresh installation
 starts and probes the service. Manifest pruning removes only previously owned obsolete
-payload files. User settings survive replacement and uninstall. Payload rollback after
-partial file-copy failure is not yet transactional; an error must be reported explicitly.
+payload files. User settings survive replacement and uninstall. If the replacement does not pass its readiness check, the maintenance helper restores the outgoing payload and runtime.
 
 Uninstall waits for the maintenance removal acknowledgement before its temporary
 handshake directory is cleaned. Automated package checks copy the uninstaller into

@@ -1,1 +1,0 @@
-include_rules = ['-Qt', '-domain', '-application', '-adapters', '-presentation', '-apps']

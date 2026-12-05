@@ -385,8 +385,7 @@ No firmware microphone SET is admitted to production based on static analysis.
 
 #### Live qualification, 2026-10-23
 
-The owner authorized an isolated elevated diagnostic using
-`tools/diagnose-microphone-led.ps1`. Identity was checked as XIAOMI / TM2309 /
+The owner authorized an isolated elevated LED diagnostic. Identity was checked as XIAOMI / TM2309 /
 RMAMT6B0P0A0A before either write. The installed resident session remained active.
 
 - Mute: firmware GET false -> SET mute -> GET true. Owner confirmed physical LED

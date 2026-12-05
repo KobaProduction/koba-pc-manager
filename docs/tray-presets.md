@@ -9,24 +9,22 @@ Creating one adds exactly two buttons with no actions; at least two remain in ea
 preset. Users may delete a preset, rename it, hide it, reorder presets and buttons,
 and add up to eight buttons. Each button has text, an icon and up to eight ordered
 actions. The modal editor keeps a draft until Save; Cancel leaves stored data intact.
+Drag the grip to reorder presets, buttons or actions within their list. With the
+grip focused, the up and down arrow keys move the row too.
+Tray buttons fill each row in up to two equal columns.
 Long captions elide inside their buttons; hover and accessibility retain full text.
 
 ## Feature boundaries
 
-- application/presets owns plain C++ configuration, validation and ordered execution.
-- application/power owns the power scheme port; Windows and Linux implementations are
-  separate adapters. Linux currently returns NotImplemented and contributes no choices.
-- adapters/integration maps preset actions to the existing qualified performance port,
-  the positively identified internal display and the power scheme port.
-- adapters/storage/ui_preferences owns JSON serialization and atomic revisioned saves.
-- presentation/presets and presentation/qml/presets own the editor feature and its
-  reusable cards/action rows. presentation/tray/preset_panel owns native tray rendering.
-- apps composes adapters and runs native queries/commands on workers.
+- `rust/domain/src/presets.rs` owns configuration, validation and ordered preflight.
+- `rust/local-ipc/src/presets.rs` maps presets to the preference channel.
+- `rust/session` owns revisioned saves, capability discovery and execution through
+  the qualified device adapters. The Windows adapter supplies the power scheme choices.
+- `rust/manager/src/presets.rs` owns the editor. The dashboard renders the same presets
+  and sends execution requests to the session.
 
-This feature grouping provides FSD-style UI slices within the existing inward-facing
-Clean Architecture dependency rule; it does not replace application/domain with UI code.
 New OS/build restrictions enter through the injected capability catalog, not platform
-branches in QML. Unsupported saved actions remain editable and are never silently
+branches in presentation. Unsupported saved actions remain editable and are never silently
 substituted with another action. Stable action kind IDs are 0 performance, 1 internal
 screen refresh, 2 Windows power scheme, 3 energy saver, 4 internal-display brightness.
 Values are typed by their selected catalog. Brightness offers 0–100%; energy-saver
@@ -66,7 +64,7 @@ selected supported standard rate (165/120/60 Hz), energy saver off, Performance 
 100% brightness. Unsupported actions are omitted. No Windows power scheme is added.
 Creation never applies actions or changes refresh choices. Ordinary initialization
 never replaces user presets; reset intentionally restores the default preset.
-Factory captions retain typed default-title identities and use Qt translations in
+Factory captions retain typed default-title identities and use the application language in
 Manager and tray, including live language changes. English is the source fallback.
 Renaming a preset or changing a button caption clears its default identity; user text
 is never translated. Saving unchanged actions preserves the identity of an unchanged
@@ -94,19 +92,10 @@ scheme readback; identifiers come from enumeration rather than hardcoded UI choi
 
 ## Development preview
 
-`tools/render-previews.ps1 -Build` renders the editor and tray using isolated settings
-and a sample preset. `-TrayOnly` renders the native tray without building Manager.
-`tools/render-previews.ps1 -InteractivePresets -Build` opens a separately named preview
-window with the sample preset. Its actions affect simulated state only, never BIOS,
-display hardware, microphone or Windows power settings. Production preferences and
-installed processes stay untouched. Do not launch it over the owner's workspace
-without a request; screenshots are the default review path.
-
-Targeted acceptance: presets-contract checks persistence, minimum button count,
-ordering, unsupported preflight and stop-on-failure execution. presets-ui-contract
-clicks the actual native preview buttons offscreen and checks projected state.
-Windows plan mutations are implemented but are not claimed as hardware-accepted by
-these fake-port tests. Full verify and installation are separate owner-authorized steps.
+Use the isolated development profile and `--capture-layout` with the `presets`
+view, or `--capture-dashboard` for the tray, as described in [development runtime](dev-runtime.md).
+Domain and Manager tests cover ordered preflight, rejected saves, action selection
+and reordering. Windows power scheme changes require separate native acceptance.
 
 The button editor keeps its text field and selected icon on one row. The icon
 opens a compact five-column palette of 25 monochrome glyphs, with localized
@@ -117,14 +106,9 @@ value and ordering controls. Tray visibility settings use a responsive two-colum
 layout, with consistent control heights and inherited palettes. Review screenshots
 must include the Tray configuration page, the action editor and the resulting tray.
 
-## Fluent design review
+## Design review
 
-Review the real Qt Quick style with:
-`tools/render-previews.ps1 -Build -PresetSettings -Style FluentWinUI3`.
-This uses the public FluentWinUI3 style with an isolated dark fixture and captures
-only the Tray page and button editor. It is a design capture, not a replacement
-for the unchanged full UI contract or native system-theme acceptance.
-The default test backend still uses Fusion when no preview style is requested.
+Use an [isolated application capture](dev-runtime.md) and check the tray in a native graphical session separately.
 
 Preset cards present the horizontal button group before editing controls. Titles
 are read-only summaries until Rename is chosen; secondary ordering/removal actions
@@ -133,7 +117,3 @@ the right. New custom surfaces use shared Surface and inherited palette roles.
 Spacing follows a small 8/12/16/24 logical-pixel scale and section headings express
 hierarchy rather than oversized control boxes. These are layout decisions, not
 an independent per-page theme or a new external widget framework.
-
-References: https://doc.qt.io/qt-6.10/qtquickcontrols-fluentwinui3.html,
-https://doc.qt.io/qt-6.10/qtquickcontrols-customize.html,
-https://learn.microsoft.com/en-us/windows/apps/design/basics/content-basics.

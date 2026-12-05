@@ -1,9 +1,0 @@
-[Desktop Entry]
-Type=Application
-Name=Koba PC Manager
-Comment=Manage this computer and its hardware
-Comment[ru]=Управление компьютером и его оборудованием
-Exec=redmibook-manager
-Icon=redmibook-manager
-Categories=System;Settings;
-Terminal=false

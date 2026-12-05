@@ -1,0 +1,30 @@
+[package]
+name = "koba-core"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+koba-domain.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+koba-local-ipc.workspace = true
+koba-windows-native.workspace = true
+serde_json.workspace = true
+tempfile.workspace = true
+tokio = { workspace = true, features = ["signal"] }
+windows-service.workspace = true
+windows = { version = "=0.62.2", features = ["Win32_Foundation", "Win32_System_Com", "Win32_System_Ole", "Win32_System_Rpc", "Win32_System_Variant", "Win32_System_Wmi"] }
+windows-sys = { version = "=0.61.2", features = ["Win32_System_SystemInformation"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+koba-local-ipc.workspace = true
+tokio = { workspace = true, features = ["signal"] }
+
+[lints.rust]
+unsafe_code = "deny"
+unsafe_op_in_unsafe_fn = "deny"
+
+[lints.clippy]
+cognitive_complexity = "deny"

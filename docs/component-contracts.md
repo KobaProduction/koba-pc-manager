@@ -1,9 +1,8 @@
 # Background component interfaces
 
-Interface-first design for the next iteration, not an implemented API. Concrete
-standard-C++ declarations and focused contract tests precede each platform adapter.
-Do not create unused placeholder frameworks. No Qt, Win32, systemd, D-Bus or pipe
-types in domain/application interfaces.
+Shared contracts define device observations, commands and failure results. Concrete
+Rust declarations and focused contract tests precede each platform adapter. Keep
+Win32, systemd, D-Bus and pipe types in their adapters.
 
 Ownership and physical placement follow [module layout](module-layout.md). The broad
 names below describe interaction shapes, not a universal base API: split DeviceControl
@@ -77,9 +76,9 @@ closeable dialogs, rather than layout-changing success/pending/error rows.
   value, bounded duration/coalescing key and target session. Presentation localizes
   text. Results distinguish rendered, handed to OS backend, suppressed and unsupported/
   failed; dispatch alone does not prove visible display.
-- Async operations have operation IDs, bounded deadline/cancellation and explicit
-  results. Before threaded adapters, specify callback/executor ownership, ordering,
-  bounded queues and cancellation completion in concrete C++ contracts.
+- Async operations have operation IDs, bounded deadlines and explicit results.
+  Rust ports define task ownership, ordering, queue limits and the conditions
+  under which cancellation is confirmed.
 
 Subscription lifetime belongs to the background use case. Cancelling a tray/window
 subscription cannot cancel background subscriptions. Snapshot/subscribe ordering
@@ -88,13 +87,7 @@ popups; coalesce repeats and keep user/session scopes isolated.
 
 ## Feedback policy and lifetime
 
-`application/feedback/device_feedback.hpp` is the implemented plain-C++ contract
-for confirmed microphone/performance/display feedback. Its presentation port
-distinguishes queued, presented, suppressed, unavailable and invalid delivery.
-The per-user session IPC accepts only bounded, matching version/build feedback
-frames and routes them to the same presenter as physical keys and diagnostic tests.
-It cannot issue device writes. GUI deadlines/unconfirmed results must not publish
-confirmed feedback; disconnected feedback is dropped without retry/replay.
+The resident session owns feedback dispatch and the native OSD window.
 
 Session application logic maps relevant state/result events through presenter ports.
 Tray/settings are optional subscribers/command clients, not owners of input or OSD.
@@ -115,7 +108,7 @@ do not flood popups; cancellation/reconnect and multi-session routing are correc
 
 Each implemented port change includes Windows/Linux compilation paths. An unimplemented
 Linux adapter may explicitly report unavailable; compilation is not runtime acceptance.
-Windows-first testing never justifies OS/Qt types in shared contracts.
+Windows-first testing never justifies OS types in shared contracts.
 
 Session status responses append the resident session version/build after the daemon
 identity. The shared adapter codec accepts the previous seven-field reply for
@@ -125,7 +118,7 @@ Ready requires the UI, session and daemon to share version and payload build ID.
 ## Native request execution
 
 Manager microphone/display operations and session hotkey actions run native ports
-on workers and deliver completion on the Qt GUI thread. No operation captures a
+on workers and deliver completion on the rendering thread. No operation captures a
 presentation object into a worker: shared ownership of the injected ports keeps
 dependencies alive if a window closes. Each controller admits one request at a time.
 Controls show pending/busy state and do not dispatch repeated overlapping changes.
@@ -142,28 +135,25 @@ with cancellation deadlines. It queries the session executable for its endpoint;
 PowerShell does not duplicate the session identity/hash algorithm. CLI entry points
 may wait at their console boundary while GUI event loops remain responsive.
 
-VendorInputPort delivers typed firmware intentions/announcements from a bounded
-worker queue; Ready means subscription accepted, not physical-key acceptance.
-Stop invalidates callback reservations immediately and exposes cleanup completion
-through shared_future. An already-reserved callback can finish, so session composition
-also guards its QObject delivery lifetime and bounds queued GUI delivery. Overflow
-never replays an uncertain Mi sequence. Microphone intent coalesces to the latest
-explicit state while a previous native call finishes; it is not a second toggle.
-Startup profile discovery also runs on a worker. No firmware-state guess may unmute
-capture at startup. Driver-advertised hardware mute is separate from actual mute,
-API readback and physical recording acceptance.
+The session's vendor input worker decodes typed observations and activations into
+a bounded channel. Ready means the native subscription was accepted. Closing the
+receiver stops delivery, and the bounded enumeration returns control to the worker.
+Overflow stops the stream instead of replaying an uncertain Mi sequence. Startup
+profile discovery runs off the GUI thread. Driver-advertised hardware mute,
+endpoint readback and physical recording acceptance are separate observations.
 
 ## Qualified firmware and device-state channels
 
 The machine host accepts only the charge-capability/read/80/100 and performance-
-capability/read/Balanced/Quiet/Turbo commands in `contracts/local_api/firmware_protocol.hpp`.
+capability/read/Balanced/Quiet/Turbo commands in `rust/local-ipc/src/machine.rs`.
 It verifies the client's active console session and exact version/build before dispatch.
 The client authenticates the server PID against SCM. Identity comes from SMBIOS in
 the host; callers cannot provide raw firmware packets, BIOS overrides or algorithms.
 Commands execute serially; unknown native write outcomes latch subsequent writes off.
 
-The resident session publishes `application/overview/DeviceState` over a separate
-per-user local channel. Its only incoming request is a read resynchronization.
+The resident session publishes the domain `DeviceSnapshot` through
+`rust/local-ipc/src/device_server.rs`. This per-user channel serves observations,
+correlated refreshes and battery sampling leases.
 Frames require schema/version/build compatibility and are bounded to 64 KiB;
 slow subscribers disconnect. Manager and tray subscribe independently. Audio endpoint
 callbacks, display events and completed operations request fresh observations.
@@ -172,17 +162,13 @@ deadlines so a slow firmware provider does not delay microphone feedback.
 
 ### Configurable session hotkeys
 
-Manager sidebar order is Overview, Device, Hotkeys, Settings, About. Device owns
-battery charge control/telemetry, display, brightness and audio controls in one
-scrolling view, without tabs or nested battery/control pages. Tray customization
-is a subpage of Settings, with an explicit return action. Moving the battery view
-does not change its visibility-scoped telemetry lease.
+Manager exposes Overview, Device, Hotkeys, supported integration pages, Settings
+and About. Device owns battery, display, brightness and audio controls. Tray
+customization belongs to Settings. Battery sampling follows the visible view.
 
-Brightness and energy saver use separate plain-C++ ports, with Windows/Linux
-factories selected in CMake. PowerControlsModel executes native operations on a
-worker and retains its occupied slot until actual completion, including after a
-UI deadline. Visible display/audio controls refresh every two seconds; hidden or
-inactive views stop requesting observations. Linux leaves these modules unassembled.
+The Windows session owns brightness and energy saver. It runs native work off
+the rendering thread, with explicit pending and completion results. Session
+events and shared reconciliation supply observations to visible clients.
 Windows brightness targets the unique active WMI brightness instance and confirms
 the result by reading CurrentBrightness. Energy-saver observation is separate from
 control capability. The UI consumes the adapter-derived module catalog and renders
@@ -194,8 +180,7 @@ same adapter instance in their composition. Requests do not alter automatic
 thresholds or administrative policies and never emulate a click in Windows UI.
 
 Hotkeys (Хоткеи in Russian) is a top-level Manager sidebar section, separate from application Settings.
-It owns the vendor-key and Fn+S bindings. The proprietary
-key uses the approved MingCute opposed-toggle symbol rather than the text “Mi”.
+It owns the Mi and Fn+S bindings.
 `vendorKeyAction` defaults to opening Manager Overview; it can also open the tray
 mini-dashboard or do nothing. Existing persisted Fn bindings retain their numeric
 values (0 default, 1 Overview, 2 none); 3 opens the tray dashboard. Resetting UI
@@ -212,8 +197,8 @@ and the accessible description, without a permanent warning row or custom stylin
 
 ## Firmware microphone intent and endpoint mute
 
-`microphone::FirmwareStatePort` provides qualified GET and explicit SET/GET control,
-separate from `microphone::ControlPort` (observed Windows endpoint mute). The machine
+The machine firmware adapter provides qualified GET and explicit SET/GET control,
+separate from observed Windows endpoint mute in the session audio adapter. The machine
 service authenticates version/build and console identity. GET remains allowed after
 an unknown mutation but cannot clear the write latch; subsequent SET stays blocked.
 Only TM2309/P0A0A is qualified for the observed firmware-flag/LED relationship.
@@ -222,18 +207,11 @@ Linux composition does not supply this vendor feature. Missing values remain unk
 Subscribe first, then query asynchronously after input readiness. Known qualified
 startup intent reconciles both mute and unmute per the owner's LED-authority policy;
 unknown/denied reads never authorize an audio change.
-Initial synchronization and periodic reconciliation do not show microphone OSD or
-play its sound; key-triggered feedback remains separate from background state recovery.
-A newer native notification, overflow or source failure invalidates the initial GET.
-Ordinary synchronization
-also captures native-ingress generation and checks it after endpoint read, before
-any SET; superseded work cannot deliberately apply the observed stale intent and
-its result is discarded. Native calls do not hold the delivery mutex. Physical key
-changes and Windows audio writes are not an atomic cross-device transaction.
-
-Events invalidate intent and trigger a fresh GET; they never echo firmware SET.
-The existing ten-second reconciliation recovers missed events. Endpoint writes only
-occur on observed mismatch and require exact audio readback. Manager's positive
+Firmware microphone announcements ask the session to reread the current intent.
+The firmware observation and Windows endpoint write are separate operations.
+The session reconciles device observations on its shared timer. A notification
+never echoes a firmware SET. Endpoint synchronization writes on observed mismatch
+and checks Windows audio readback. Manager's positive
 microphone switch projects firmware intent; status icons/OSD project actual audio.
 The two observations remain distinct on failure. The driver hardware-mute capability
 is not independent physical LED or audio-privacy proof.

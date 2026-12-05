@@ -6,19 +6,19 @@ and keeps the authoritative revision in RAM. The machine host remains the author
 for privileged charge/performance policies; it never adopts a user's GUI settings
 file as a firmware policy.
 
-Manager and tray use PreferenceClient through the standard-C++ PreferencePort.
+Manager and tray read and update preferences through the Rust local IPC client.
 They neither read nor write settings.json and do not watch its directory or use
 preference-file locks. The local file-store mode is for isolated tests and previews.
 
 The Preferences local socket is scoped to the user data directory/development scope (not the terminal session) and
-uses UserAccessOption. Every frame carries protocol, application version and payload
+uses a user-scoped named pipe on Windows and a peer-checked Unix socket on Linux. Every frame carries protocol, application version and payload
 build identity. The server accepts only an explicit key allowlist, bounds frames,
 peers and queued output, and rejects incompatible requests. Destructive reset and
 whole preset-collection replacement carry an expected revision to reject stale writes.
 
 An accepted mutation updates RAM and broadcasts a complete validated snapshot to
 subscribers. Acceptance does not mean durable disk completion. The daemon combines
-changes over 250 ms and performs atomic QSaveFile persistence on a worker, with at
+changes over 250 ms and performs atomic file replacement on a worker, with at
 most one write outstanding. Failed persistence retains dirty RAM state, reports the
 failure to clients and retries after ten seconds; it never silently discards intent.
 Orderly shutdown finishes the outstanding write and writes any newer dirty snapshot.
@@ -26,9 +26,7 @@ An abrupt crash can lose the explicitly deferred batch.
 
 Clients reconnect and obtain a new snapshot. They reject writes while offline or
 incompatible, and report asynchronous rejection/timeouts instead of using local
-persistence. Manager loads the first snapshot before selecting the Qt Quick style
-and creating its UI. All user settings, including presets, language,
-appearance, OSD, tray visibility and hotkey assignments, use this path.
+persistence. Manager applies theme and language from the first compatible snapshot. Presets, appearance, feedback, tray visibility and hotkeys share this authority.
 
 Connection availability is independent of the last cached snapshot. The port exposes
 connecting, unavailable, incompatible and ready states and a separate change feed.
@@ -37,10 +35,7 @@ window immediately, then exposes it after the initial preference snapshot has ap
 the saved palette, or after the bounded connection request reports failure. This avoids
 showing a light frame before a saved dark theme. Main content loads asynchronously
 behind a centered animated spinner, with no loading text or skeletons. No artificial
-minimum spinner duration is added. The initial shell
-imports only Qt Quick; Qt Quick Controls content loads after the daemon snapshot
-initializes the Fluent style. Legacy Classic preferences do not select another style. There is no separate startup connection dialog and
-no client-side settings-file read to choose a style. Connection failure and Retry
+minimum spinner duration is added. Connection failure and Retry
 remain inside that same window. The same Preferences/controller owners survive loading.
 After disconnection, Manager retains its window and diagnostic About page, disables
 controls, and shows a retry banner. Tray keeps Open Manager and reconnect accessible

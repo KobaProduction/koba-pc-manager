@@ -1,0 +1,13 @@
+#!/bin/sh
+set -eu
+
+if systemctl --user show-environment >/dev/null 2>&1; then
+    for variable in DISPLAY WAYLAND_DISPLAY XAUTHORITY XDG_SESSION_ID XDG_SESSION_TYPE XDG_DATA_HOME; do
+        if [ -n "$(printenv "$variable" 2>/dev/null || true)" ]; then
+            systemctl --user import-environment "$variable"
+        fi
+    done
+    exec systemctl --user start koba-pc-manager-session.service
+fi
+
+exec /usr/lib/koba-pc-manager/koba-session --with-tray

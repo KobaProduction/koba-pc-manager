@@ -7,10 +7,10 @@
 Install the Windows x86_64 EXE from Releases and approve UAC. The installer explains
 Manager, machine service, resident session and tray. It preserves preferences on
 upgrade. Launch Manager from Start; it runs as a normal user. Firmware commands go
-through the authenticated machine service. The ZIP alone does not install services.
+through the authenticated machine service. Linux installation uses the DEB or RPM package.
 
 The interface follows the system language, falling back to English, and supports
-live English/Russian selection. System/Light/Dark appearance uses Fluent controls.
+live English/Russian selection. System/Light/Dark appearance changes live.
 The startup window shows a centered spinner while content loads, then the main UI.
 If background components cannot be reached, retry and diagnostics remain available;
 controls do not silently save settings locally or claim hardware success.
@@ -23,9 +23,10 @@ controls do not silently save settings locally or claim hardware success.
    built-in display and BIOS/system-board information. Unknown fields are omitted.
 3. **Hotkeys:** special vendor-key action, configurable application shortcuts and
    the fixed firmware-controlled Fn+K entry with a hover explanation.
-4. **Settings:** appearance/language, startup, OSD, sound, expanded tray settings,
+4. **Home Assistant and MCP:** connection setup, access and permissions.
+5. **Settings:** appearance/language, startup, OSD, sound, expanded tray settings,
    presets and reset. The tray builder is not a separate nested window.
-5. **About:** application/runtime identity, connectivity, licenses and updates.
+6. **About:** application/runtime identity, connectivity, licenses and updates.
 
 ## Battery and display
 

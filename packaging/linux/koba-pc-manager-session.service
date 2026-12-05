@@ -1,0 +1,9 @@
+[Unit]
+Description=Koba PC Manager user session
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+ExecStart=/usr/lib/koba-pc-manager/koba-session --with-tray
+Restart=on-failure
+TimeoutStopSec=15

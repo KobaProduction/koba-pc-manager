@@ -1,4 +1,4 @@
-"""Exercise versioning against isolated real Git histories, without Qt or publication."""
+"""Exercise versioning against isolated real Git histories."""
 import importlib.util
 from pathlib import Path
 import subprocess
@@ -60,9 +60,9 @@ class GitVersionTests(unittest.TestCase):
         self.git("add", ".")
         self.assertEqual(edited["build"], self.identity()["build"])
         self.assertEqual(edited["packageSuffix"], self.identity()["packageSuffix"])
-        (self.source / "new.cpp").write_text("new", encoding="utf-8")
+        (self.source / "new.rs").write_text("new", encoding="utf-8")
         first = self.identity()
-        (self.source / "new.cpp").write_text("changed", encoding="utf-8")
+        (self.source / "new.rs").write_text("changed", encoding="utf-8")
         changed = self.identity()
         self.assertNotEqual(first["build"], changed["build"])
         self.assertNotEqual(first["packageSuffix"], changed["packageSuffix"])
@@ -76,7 +76,7 @@ class GitVersionTests(unittest.TestCase):
         self.assertEqual(after["packageSuffix"], self.identity()["packageSuffix"])
 
     def test_staging_new_files_and_rename_preserves_identity(self):
-        (self.source / "new.cpp").write_text("new\n", encoding="utf-8")
+        (self.source / "new.rs").write_text("new\n", encoding="utf-8")
         before = self.identity()["build"]
         self.git("add", ".")
         self.assertEqual(before, self.identity()["build"])

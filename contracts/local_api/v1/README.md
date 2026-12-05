@@ -1,47 +1,40 @@
-# Diagnostic local protocol v1
+# Local runtime protocol v1
 
-These text protocols are implemented by the diagnostic scaffold. They are not a
-hardware command API. Application ports are standard C++; wire parsing stays in adapters.
-Only one request/response is allowed per connection. No localized text or arbitrary
-program arguments travel over either endpoint.
+The Rust IPC adapters own framing, peer validation and wire types. The domain
+owns observations and the set of supported actions. See the [architecture map](../../../docs/architecture.md)
+and [component contracts](../../../docs/component-contracts.md).
 
-## Machine endpoint (Windows)
+## Resident session
 
-Named pipe: KobaProduction.RedmibookManager.Diagnostic.v1. The server runs as LocalService,
-rejects remote clients and grants access to local interactive users, administrators,
-SYSTEM and LocalService. It accepts only `RMB/1 PING` with its terminal NUL byte.
-Response: `RMB/1 PONG <version> <build-id> <pid>`.
+The Windows endpoint is scoped to the current user SID and sign-in session.
+There is a separate SID-scoped preference pipe. On Linux, owner-only Unix
+sockets live in the user's runtime directory. The scope in an endpoint name
+routes the request. The OS access checks establish the peer identity.
 
-The client uses overlapped bounded I/O and identification-only security quality of
-service. It verifies the actual named-pipe server PID against SCM's registered
-RedmibookManager process, then validates the response protocol/verb/PID. A successful
-connection or arbitrary PONG string is not sufficient evidence of the daemon.
-The listener is single-instance and processes bounded requests serially. This is
-diagnostic health, not hardware acceptance or a firmware-write authorization policy.
+| Channel | Purpose | Source |
+| --- | --- | --- |
+| Session status | Bounded `RMB/1 status` exchange confirms the resident and machine identities. Both builds must match before the client reports Ready. | [Session client](../../../rust/local-ipc/src/lib.rs) |
+| Device state | Device snapshot stream, explicit correlated refresh and battery sampling leases. | [Device server](../../../rust/local-ipc/src/device_server.rs) |
+| Preferences | The daemon supplies snapshots and accepts validated per-key changes and revisioned preset operations. | [Preference server](../../../rust/local-ipc/src/preference_server.rs) |
+| Controls | One typed command and outcome per request. Firmware commands go through the machine authority. | [Control channel](../../../rust/local-ipc/src/controls.rs) |
+| NFC and integrations | NFC observation and checked writes, plus integration settings and pairing administration. | [NFC](../../../rust/local-ipc/src/nfc.rs), [integrations](../../../rust/local-ipc/src/integrations.rs) |
 
-## Session endpoint
+Structured frames use bounded newline-delimited JSON and validate the schema
+or protocol number, product version and exact payload build. An acknowledgement
+is distinct from confirmed hardware state. Manager activation has its own
+[session-scoped channel](../../../rust/local-ipc/src/activation.rs).
 
-Qt local server name: KobaProduction.Redmibook.Session.<identity digest>. The digest
-scopes the endpoint by user/session; it is not authentication. QLocalServer UserAccessOption
-sets the OS access boundary. Requests are newline-terminated and bounded to 128 bytes:
+## Machine service
 
-- `RMB/1 status`: perform a fresh machine health probe, without OSD.
-- `RMB/1 diagnostic`: perform a fresh probe, then show labelled diagnostic OSD.
-- `RMB/1 open-tray`: request a separate optional tray client.
-- `RMB/1 restart`: acknowledge then restart the session runtime under its current user.
-- `RMB/1 shutdown`: acknowledge then stop only the session runtime.
+On Windows, the installed machine pipe is `KobaProduction.PcManager.Rust.Machine`.
+The client checks the actual named-pipe server PID against the SCM registration.
+The machine channel exposes bounded diagnostics and an authenticated firmware
+command allowlist. Mutations require the active console session and exact
+version/build. The [Windows adapter](../../../rust/local-ipc/src/machine.rs) owns
+the wire messages and matching rules. It serializes native operations through
+the [machine policy authority](../../../rust/core/src/policy.rs).
 
-Response: `RMB/1 OK <session-pid> <up|down> <daemon-pid> <version|-> <build-id|->` plus newline.
-Control acknowledgements include the last observed machine status, not a new health
-probe. Status/diagnostic produce a fresh result. Client responses are bounded to 512
-bytes with a 3-second deadline. The session server bounds idle connections to 4 seconds.
-Unknown commands are disconnected. There are no performance, charge or shell commands.
-
-Manager and tray singleton/activation endpoints are session/user-scoped. Tray close
-requests affect only the tray client; they do not forward shutdown to the session host.
-Language/theme synchronization uses atomic, locked per-user preferences and directory
-change observation; it does not make the machine daemon own user appearance.
-
-These baseline user-access endpoints do not yet provide the finer per-session caller
-authorization/event feed needed for future hardware commands and multiuser policy.
-Extend those contracts and tests before enabling such operations.
+On Linux, the [machine channel](../../../rust/local-ipc/src/linux_machine.rs)
+uses a Unix socket and verifies the root-owned server for the installed path.
+It supplies machine identity and diagnostics. See [runtime diagnostics](../../../docs/runtime-diagnostics.md)
+for supported probes and isolated development commands.

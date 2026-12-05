@@ -1,6 +1,6 @@
 # Koba PC Manager — agent entry point
 
-Native C++20 / Qt 6.10.2 / QML application for Windows and Linux. No WebView.
+Native Rust and egui application for Windows and Linux. No WebView.
 The owner directs the product; agents implement, build and verify it.
 
 **Current owner instruction:** do not spawn, resume or delegate to other agents.
@@ -11,11 +11,9 @@ This instruction overrides the delegated Reviewer requirement while it remains a
 
 - Start with [architecture and navigation](docs/architecture.md).
 - Module placement, public boundaries and composition follow [module layout](docs/module-layout.md).
-  It describes future structure; add no empty skeletons or implementations during architecture-only work.
-- UI/language/theme work must first read [Qt UI conventions](docs/qt-ui-conventions.md).
-  Support English/Russian through Qt Linguist/QTranslator and live QML retranslation.
-  Centralize System/Light/Dark through QStyleHints and inherited palettes. No custom
-  translation dictionaries, per-screen theme tables or duplicated controller owners.
+  Add no empty skeletons or implementations during architecture-only work.
+- UI/language/theme work follows [interface conventions](docs/interface.md).
+  Support live English/Russian and keep System/Light/Dark centralized in presentation.
 - Product/version decisions: [product contract](docs/product.md). Publication work also
   reads [release policy](docs/releasing.md). Git is the sole version authority.
   Never assign local version/build counters, edit a version file or override build
@@ -47,7 +45,7 @@ This instruction overrides the delegated Reviewer requirement while it remains a
   name or a plain text search provides semantic refactoring support.
   Serena is a fallback only when suitable built-in/connected code tools are absent.
   When that fallback is needed, read its `initial_instructions`, activate this checkout,
-  and reuse **one Serena server instance and C++ language server per checkout**.
+  and reuse **one Serena server instance and Rust language server per checkout**.
   Restore the existing connection before considering a launch; do not create duplicate
   instances for another turn, retry, reviewer or client. Identify project ownership
   before replacing a failed owned instance, wait until it has stopped, and never stop
@@ -62,7 +60,7 @@ This instruction overrides the delegated Reviewer requirement while it remains a
 - Every authorized parallel review chat or delegated code task must receive this tool
   selection order and blocker rule. Each agent checks its own available capabilities;
   do not pass a blanket mandatory-Serena instruction to other agents.
-- Domain/application are standard C++ only; inject OS services through application ports.
+- Domain is platform-independent Rust. Inject OS services through application ports.
 - Native queries/commands must not block the GUI thread. Use completion events/signals,
   bounded asynchronous requests and explicit pending/failure/timeout results. Where a
   native API is synchronous, isolate it on a worker with safe dependency lifetimes.
@@ -75,7 +73,7 @@ This instruction overrides the delegated Reviewer requirement while it remains a
   refresh where a change notification exists. Background reads must not toggle command
   busy state, disable controls or cause UI flicker. Continuous polling needs a concrete
   hardware/protocol requirement; the retained charge-limit guard is an explicit exception.
-- QML is presentation. Hardware access belongs to platform adapters, assembled in app entry points.
+- egui is presentation. Hardware access belongs to platform adapters, assembled in app entry points.
 - The resident daemon is the sole authority for user preferences. It loads settings
   once, keeps the current revision in RAM, serializes and validates incoming commands,
   broadcasts accepted changes, and coalesces durable writes. Manager and tray use IPC
@@ -113,17 +111,14 @@ This instruction overrides the delegated Reviewer requirement while it remains a
   Closing tray/settings must not stop input/actions/OSD. Do not fix a Windows service
   or executable count as the shared architecture. Follow docs/process-lifecycle.md
   for OS host mappings and A-to-B upgrades; same-build reinstall is insufficient.
-- During UI design iteration, use focused build-tree previews and application-owned
-  screenshots first. Do not rebuild/package/run the installer after every UI change.
-  The owner reviews screenshots or a separately identified development tray. Keep the
-  installed runtime intact until the owner agrees to finalize/install a batch.
-  Use tools/render-previews.ps1 -TrayOnly -Build for isolated tray snapshots; it does
-  not connect to hardware, take desktop focus or install anything. Complete runtime
-  updates use the installer only after an explicit request to install/finalize.
-  For these owner-requested local updates, unattended installation is authorized:
-  use tools/install-dev.ps1, which invokes the installer EXE directly with UAC and /S,
-  preserves settings and checks runtime compatibility. Do not require wizard clicks
-  or show an elevated terminal helper. UAC consent remains controlled by Windows.
+- During UI design iteration, use the isolated application captures in
+  [development runtime](docs/dev-runtime.md). Batch related edits and run focused
+  verification. When a local application change is ready, build the Windows
+  installer and install it over the current runtime under the owner's standing
+  authorization. Follow any task-specific instruction to preview only.
+  Use `tools/install-dev.ps1` for these local updates. It invokes the installer
+  EXE directly with UAC and `/S`, preserves settings and checks compatibility.
+  Windows controls UAC consent.
 - **Keep verification proportional to the change.** During implementation, inspect the
   actual diff and the affected behavior. Do not repeatedly run full tests, lint,
   builds, installation checks or smoke suites after each edit. Do not add tests

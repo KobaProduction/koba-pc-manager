@@ -1,4 +1,4 @@
-param([string]$Artifact, [string]$BuildDirectory = (Join-Path (Split-Path $PSScriptRoot) 'build/release'))
+param([string]$Artifact, [string]$BuildDirectory = (Join-Path (Split-Path $PSScriptRoot) 'target/installer/x86_64/bin'))
 $ErrorActionPreference = 'Stop'
 $path = if ($Artifact) { "$Artifact.identity.json" } else { Join-Path $BuildDirectory 'build-identity.json' }
 if (-not (Test-Path -LiteralPath $path)) { throw "Build identity is missing: $path. Configure/build/package this checkout first." }
