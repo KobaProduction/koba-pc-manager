@@ -1,6 +1,9 @@
 use std::{io, time::Duration};
 
-use koba_domain::{BuildIdentity, nfc::Snapshot};
+use koba_domain::{
+    BuildIdentity,
+    nfc::{Snapshot, Status},
+};
 use koba_local_ipc::nfc::{Access, AccessJob, NfcServer};
 use tokio::{
     sync::{mpsc, watch},
@@ -12,23 +15,31 @@ use super::Tag;
 pub struct Host {
     server: NfcServer,
     actor: Actor,
+    presence: watch::Receiver<Option<bool>>,
 }
 
 impl Host {
     pub fn bind(endpoint: &str, identity: BuildIdentity) -> io::Result<Self> {
         let (snapshot, state) = watch::channel(Snapshot::default());
+        let (field, presence) = watch::channel(None);
         let (request, access) = mpsc::channel(1);
         let (invalidate, invalidations) = mpsc::channel(1);
         let server = NfcServer::bind(endpoint, identity, state, request)?;
         Ok(Self {
             server,
+            presence,
             actor: Actor {
                 tag: Tag::new(invalidate),
                 access,
                 invalidations,
                 snapshot,
+                field,
             },
         })
+    }
+
+    pub fn presence(&self) -> watch::Receiver<Option<bool>> {
+        self.presence.clone()
     }
 
     pub async fn run(self) -> io::Result<()> {
@@ -42,6 +53,7 @@ struct Actor {
     access: mpsc::Receiver<AccessJob>,
     invalidations: mpsc::Receiver<()>,
     snapshot: watch::Sender<Snapshot>,
+    field: watch::Sender<Option<bool>>,
 }
 
 impl Actor {
@@ -51,6 +63,7 @@ impl Actor {
             mut access,
             mut invalidations,
             snapshot,
+            field,
         } = self;
         let mut reconcile = interval(Duration::from_secs(10));
         reconcile.set_missed_tick_behavior(MissedTickBehavior::Skip);
@@ -84,6 +97,18 @@ impl Actor {
             .map_err(io::Error::other)?;
             let (owned_tag, state, completion) = commit;
             tag = owned_tag;
+            let detected = if state.status == Status::Ready {
+                state.field
+            } else {
+                None
+            };
+            field.send_if_modified(|previous| {
+                if *previous == detected {
+                    return false;
+                }
+                *previous = detected;
+                true
+            });
             snapshot.send_if_modified(|previous| {
                 if *previous == state {
                     return false;

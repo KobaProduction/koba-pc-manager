@@ -40,7 +40,7 @@ class RemoteEntity(Entity):
             identifiers={(DOMAIN, identity.device_id)},
             name=identity.name,
             manufacturer="Koba Production",
-            model="Koba PC Manager",
+            model=identity.model or "Koba PC Manager",
         )
 
     @property

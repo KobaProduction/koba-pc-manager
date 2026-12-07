@@ -135,5 +135,5 @@ jobs:
           fi
           (cd packages && sha256sum ./* > ../SHA256SUMS.txt)
           mv SHA256SUMS.txt packages/
-          printf 'Unsigned build. Application version: %s.\n\nSource commit: %s\n' "$version" "$GITHUB_SHA" > release-notes.txt
-          gh release create "$tag" packages/* --target "$GITHUB_SHA" --title "Koba PC Manager $tag" --notes-file release-notes.txt
+          printf 'Unsigned build.\n\nSource commit: %s\n' "$GITHUB_SHA" > release-notes.txt
+          gh release create "$tag" packages/* --target "$GITHUB_SHA" --title "Koba PC Manager" --notes-file release-notes.txt

@@ -1,6 +1,6 @@
 //! Per-user preference channel. The session remains the only persistence owner.
 
-use std::{io, path::Path, sync::Arc, thread};
+use std::{collections::BTreeMap, io, path::Path, sync::Arc, thread};
 
 use koba_domain::{
     BuildIdentity,
@@ -43,6 +43,7 @@ pub struct PreferenceView {
     pub error: Option<String>,
     pub presets: Arc<Vec<Preset>>,
     pub catalog: Arc<Catalog>,
+    pub active_presets: Arc<BTreeMap<String, String>>,
 }
 
 pub struct PreferenceObserver {
@@ -158,6 +159,7 @@ impl PreferenceChannel {
                 snapshot: reply.snapshot,
                 presets: reply.presets,
                 catalog: reply.catalog,
+                active_presets: reply.active_presets,
                 ..Default::default()
             },
         ))
@@ -241,6 +243,7 @@ impl PreferenceConnection<'_> {
             view.snapshot = Some(snapshot);
             view.presets = reply.presets;
             view.catalog = reply.catalog;
+            view.active_presets = reply.active_presets;
         }
         if self.deadline.is_some() && reply.id == Some(self.id) {
             self.deadline = None;
@@ -326,6 +329,8 @@ struct WireSnapshot {
     #[serde(default)]
     #[serde(rename = "presetCatalog")]
     preset_catalog: Option<CatalogDto>,
+    #[serde(default, rename = "activePresets")]
+    active_presets: BTreeMap<String, String>,
 }
 
 #[derive(Deserialize, serde::Serialize)]
@@ -360,6 +365,7 @@ struct Reply {
     error: Option<String>,
     presets: Arc<Vec<Preset>>,
     catalog: Arc<Catalog>,
+    active_presets: Arc<BTreeMap<String, String>>,
 }
 
 fn decode_reply(frame: &str, identity: &BuildIdentity) -> io::Result<Reply> {
@@ -386,6 +392,11 @@ fn decode_reply(frame: &str, identity: &BuildIdentity) -> io::Result<Reply> {
                 .map(|catalog| catalog.0.clone())
         })
         .unwrap_or_default();
+    let active_presets = wire
+        .snapshot
+        .as_ref()
+        .map(|state| state.active_presets.clone())
+        .unwrap_or_default();
     Ok(Reply {
         id: wire.id,
         ok: wire.ok,
@@ -393,6 +404,7 @@ fn decode_reply(frame: &str, identity: &BuildIdentity) -> io::Result<Reply> {
         error: wire.error,
         presets: Arc::new(presets),
         catalog: Arc::new(catalog),
+        active_presets: Arc::new(active_presets),
     })
 }
 

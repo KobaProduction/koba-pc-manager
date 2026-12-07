@@ -11,6 +11,7 @@ PARALLEL_UPDATES = 0
 SENSORS = (
     ("ac_online", BinarySensorDeviceClass.PLUG),
     ("battery_charging", BinarySensorDeviceClass.BATTERY_CHARGING),
+    ("nfc_field", None),
 )
 
 
@@ -27,10 +28,14 @@ async def async_setup_entry(
 class LaptopBinarySensor(RemoteEntity, BinarySensorEntity):
     """Keep missing observations unknown even when the device is online."""
 
-    def __init__(self, runtime: Runtime, key: str, device_class: BinarySensorDeviceClass) -> None:
+    def __init__(self, runtime: Runtime, key: str, device_class: BinarySensorDeviceClass | None) -> None:
         super().__init__(runtime, key)
         self.entity_description = BinarySensorEntityDescription(
-            key=key, translation_key=key, device_class=device_class
+            key=key,
+            translation_key=key,
+            device_class=device_class,
+            icon="mdi:nfc" if key == "nfc_field" else None,
+            entity_registry_visible_default=key != "battery_charging",
         )
 
     @property

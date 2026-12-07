@@ -158,7 +158,7 @@ impl TraySections {
 
 impl Default for TraySections {
     fn default() -> Self {
-        Self(0b11_1111)
+        Self(0b11_1100)
     }
 }
 

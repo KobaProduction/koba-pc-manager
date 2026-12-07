@@ -71,10 +71,11 @@ opens and activates Overview by default, including an already-open Manager.
 
 [Tray presets](tray-presets.md) owns the extensible ordered-action contract and
 [Windows power controls](windows-power-controls.md) owns native qualification.
-The daemon creates one editable, localized Power/Economy/Performance starter preset,
-hidden from tray by default. User captions remain literal. Actions are preflighted,
+The daemon creates one editable, localized preset with Minimum, Main and Maximum
+profiles. It appears in the tray with the charge limit by default. The separate
+performance and refresh selectors can be enabled in Tray settings. Actions are preflighted,
 run in order and stop on unconfirmed results without rolling back earlier changes.
-Reset restores the hidden factory preset and full charging while preserving the
+Reset restores the factory preset and full charging while preserving the
 current display mode. Settings has expanded tray configuration and independent
 OSD visibility and sound controls; all feedback shares one presenter.
 

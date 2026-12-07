@@ -82,6 +82,8 @@ prevents duplicates within one user session. Setup checks task registration befo
 removing the legacy HKLM Run entry, and reports registration failure as an installation
 error. Uninstall removes the task. This avoids Windows Explorer's discretionary Run
 startup delay, but does not guarantee a fixed startup time under arbitrary system load.
+When the tray starts before the notification area is ready, it keeps its event
+window alive and registers the icon when Explorer announces `TaskbarCreated`.
 Keep the stable product data directory separate from the RedmiBook
 display name so presentation branding does not relocate existing user settings.
 

@@ -1,12 +1,13 @@
 use std::{io, time::Duration};
 
 use koba_domain::{
-    DeviceSnapshot, Observation, PerformanceProfile,
+    ChargeLimit, DeviceSnapshot, Observation, PerformanceProfile,
     controls::{Control, FirmwareCommand, Outcome, Percent, Playback},
     integrations::{DevicePermission, Permissions},
-    presets::Catalog,
+    presets::{Catalog, ObservedPresetControls, STARTER_POWER_ID, identifier},
 };
-use serde_json::{Value, json};
+use koba_local_ipc::preference_server::PreferencePublication;
+use serde_json::{Map, Value, json};
 use tokio::{
     sync::{mpsc, watch},
     time::{MissedTickBehavior, interval},
@@ -31,6 +32,31 @@ pub struct Projection {
     lock: bool,
     shutdown: bool,
     system: telemetry::Snapshot,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct PresetContext {
+    pub catalog: Catalog,
+    pub observed: ObservedPresetControls,
+}
+
+impl Projection {
+    fn observed_controls(&self, devices: &DeviceSnapshot) -> ObservedPresetControls {
+        ObservedPresetControls {
+            performance: ready(devices.performance),
+            refresh_rate: ready(devices.internal_display_hz),
+            power_scheme: self.scheme.clone(),
+            energy_saver: ready(devices.energy_saver),
+            brightness: self.brightness,
+        }
+    }
+}
+
+fn ready<T>(observation: Observation<T>) -> Option<T> {
+    match observation {
+        Observation::Ready(value) => Some(value),
+        _ => None,
+    }
 }
 
 pub async fn sample(
@@ -117,18 +143,36 @@ async fn observe(
 pub async fn catalog(
     mut metrics: watch::Receiver<Projection>,
     mut devices: watch::Receiver<DeviceSnapshot>,
-    result: watch::Sender<Catalog>,
+    result: watch::Sender<PresetContext>,
 ) -> io::Result<()> {
+    // The preference authority persists starter presets on the first catalog.
+    // Wait for both sources so a partial startup read cannot omit available actions.
+    drop(
+        metrics
+            .wait_for(|value| value.revision != 0)
+            .await
+            .map_err(io::Error::other)?,
+    );
+    drop(
+        devices
+            .wait_for(|value| value.performance != Observation::Unavailable)
+            .await
+            .map_err(io::Error::other)?,
+    );
     loop {
         let value = {
             let metrics = metrics.borrow_and_update();
             let devices = devices.borrow_and_update();
-            Catalog {
+            let catalog = Catalog {
                 performance: matches!(devices.performance, Observation::Ready(_)),
                 refresh_rates: devices.display_modes.clone(),
                 power_schemes: metrics.schemes.clone(),
                 energy_saver: metrics.saver_control,
                 brightness: metrics.brightness.is_some(),
+            };
+            PresetContext {
+                catalog,
+                observed: metrics.observed_controls(&devices),
             }
         };
         result.send_if_modified(|previous| {
@@ -191,8 +235,7 @@ pub fn state(
             .collect::<serde_json::Map<String, Value>>(),
         "telemetry": telemetry,
     });
-    let data = json!({
-        "status": "confirmed",
+    let mut data = json!({
         "brightness": observed.brightness,
         "volume": observed.output.map(|pair| pair.0),
         "muted": observed.output.map(|pair| pair.1),
@@ -203,11 +246,22 @@ pub fn state(
         "memory_used_bytes": memory.map(|memory| memory.total_bytes - memory.available_bytes),
         "memory_total_bytes": memory.map(|memory| memory.total_bytes),
         "battery_percent": battery.and_then(|sample| sample.percent),
-        "battery_power_watts": battery.and_then(|sample| sample.rate_w),
+        "battery_power_watts": battery.and_then(|sample| sample.rate_w)
+            .map(|watts| if watts == 0.0 { 0.0 } else { -watts }),
         "battery_charging": battery.and_then(|sample| sample.charging),
         "battery_discharging": battery.and_then(|sample| sample.discharging),
         "ac_online": battery.and_then(|sample| sample.online),
     });
+    // Home Assistant protocol v1 reads values only when the matching
+    // observation is available. False and zero are valid observations.
+    let observations: Map<String, Value> = data
+        .as_object()
+        .into_iter()
+        .flatten()
+        .map(|(field, value)| (field.clone(), json!({"available": !value.is_null()})))
+        .collect();
+    data["_observations"] = Value::Object(observations);
+    data["status"] = json!("confirmed");
     json!({
         "type": "state", "status": "confirmed", "epoch": epoch,
         "revision": observed.revision.saturating_add(devices.revision).min(i64::MAX as u64),
@@ -256,6 +310,106 @@ pub fn command(action: &str, parameters: &Value) -> Option<Control> {
     }
 }
 
+pub fn home_assistant(
+    frame: &mut Value,
+    observed: &Projection,
+    devices: &DeviceSnapshot,
+    preferences: &PreferencePublication,
+    nfc: Option<bool>,
+    access: Permissions,
+) {
+    let wear = match &devices.telemetry {
+        Observation::Ready(battery) => battery.wear_percent(),
+        _ => None,
+    };
+    let limit = match devices.charge_limit {
+        Observation::Ready(value) => Some(value.percent()),
+        _ => None,
+    };
+    let saver = match devices.energy_saver {
+        Observation::Ready(value) => Some(value),
+        _ => None,
+    };
+    frame["capabilities"]["charge_limit"] =
+        json!(limit.is_some() && access.device(DevicePermission::ChargeLimit));
+    frame["capabilities"]["energy_saver"] = json!(
+        saver.is_some() && observed.saver_control && access.device(DevicePermission::EnergySaver)
+    );
+    if let Some(fields) = frame["capabilities"]["telemetry"].as_array_mut() {
+        if wear.is_some() {
+            fields.push(json!("battery_wear_percent"));
+        }
+        if nfc.is_some() {
+            fields.push(json!("nfc_field"));
+        }
+    }
+    record(frame, "battery_wear_percent", json!(wear));
+    record(frame, "nfc_field", json!(nfc));
+    record(frame, "charge_limit", json!(limit));
+    record(frame, "energy_saver", json!(saver));
+
+    let mut options = Vec::new();
+    let mut selected = None;
+    let controls = observed.observed_controls(devices);
+    for preset in preferences.presets.iter() {
+        for button in &preset.buttons {
+            let Some(plan) = preferences.catalog.plan(button) else {
+                continue;
+            };
+            if !plan.iter().all(|action| access.grants(action)) {
+                continue;
+            }
+            let id = format!("{}/{}", preset.id, button.id);
+            if selected.is_none() && plan.iter().all(|action| controls.matches(action)) {
+                selected = Some(id.clone());
+            }
+            let label: String = button
+                .title
+                .chars()
+                .filter(|ch| !ch.is_control())
+                .take(64)
+                .collect();
+            options.push(json!({
+                "id": id, "name": label,
+                "default_title": if preset.id == STARTER_POWER_ID { button.default_title } else { 0 },
+            }));
+        }
+    }
+    frame["capabilities"]["preset"] = json!(!options.is_empty());
+    frame["capabilities"]["presets"] = json!(options);
+    record(frame, "preset", json!(selected));
+}
+
+fn record(frame: &mut Value, field: &str, value: Value) {
+    frame["data"]["_observations"][field] = json!({"available": !value.is_null()});
+    frame["data"][field] = value;
+}
+
+pub fn home_assistant_command(action: &str, parameters: &Value) -> Option<Control> {
+    let keys = parameters.as_object()?;
+    match action {
+        "charge_limit.set" if keys.len() == 1 => {
+            let limit = match keys.get("percent")?.as_u64()? {
+                80 => ChargeLimit::Protection80,
+                100 => ChargeLimit::Full,
+                _ => return None,
+            };
+            Some(Control::Firmware(FirmwareCommand::ChargeLimit(limit)))
+        }
+        "energy_saver.set" if keys.len() == 1 => {
+            keys.get("enabled")?.as_bool().map(Control::EnergySaver)
+        }
+        "preset.apply" if keys.len() == 1 => {
+            let (preset_id, button_id) = keys.get("id")?.as_str()?.split_once('/')?;
+            (identifier(preset_id) && identifier(button_id)).then(|| Control::Preset {
+                preset_id: preset_id.into(),
+                button_id: button_id.into(),
+            })
+        }
+        _ => command(action, parameters),
+    }
+}
+
 fn profile_name(profile: PerformanceProfile) -> Option<&'static str> {
     match profile {
         PerformanceProfile::Quiet => Some("quiet"),
@@ -277,5 +431,84 @@ pub fn outcome(value: Outcome) -> &'static str {
         Outcome::Incompatible => "incompatible",
         Outcome::Busy => "busy",
         Outcome::TimedOut => "timed_out",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn observed_device() -> DeviceSnapshot {
+        DeviceSnapshot {
+            revision: 1,
+            profile: None,
+            telemetry: Observation::Unavailable,
+            charge_limit: Observation::Unavailable,
+            performance: Observation::Ready(PerformanceProfile::Quiet),
+            microphone_muted: Observation::Unavailable,
+            internal_display_hz: Observation::Unavailable,
+            display_modes: Vec::new(),
+            monitors: Vec::new(),
+            energy_saver: Observation::Unavailable,
+            vendor_input: Default::default(),
+        }
+    }
+
+    #[test]
+    fn battery_power_frames_keep_discharge_positive_without_negative_zero() {
+        let mut device = observed_device();
+        for (rate, expected) in [(0.0, 0.0), (-0.0, 0.0), (-3.5, 3.5), (2.5, -2.5)] {
+            device.telemetry = Observation::Ready(koba_domain::BatteryTelemetry {
+                online: None,
+                charging: None,
+                discharging: None,
+                percent: None,
+                remaining_wh: None,
+                full_wh: None,
+                design_wh: None,
+                voltage: None,
+                rate_w: Some(rate),
+            });
+            let frame = state(
+                "test",
+                &Projection::default(),
+                &device,
+                Permissions::default(),
+            );
+            let actual = frame["data"]["battery_power_watts"].as_f64().unwrap();
+            assert_eq!(actual, expected);
+            assert_eq!(actual.is_sign_negative(), expected.is_sign_negative());
+        }
+    }
+
+    #[tokio::test]
+    async fn first_catalog_waits_for_windows_power_settings_after_firmware() {
+        let (metrics, projected) = watch::channel(Projection::default());
+        let (_devices, observed) = watch::channel(observed_device());
+        let (publish, mut published) = watch::channel(PresetContext::default());
+        let catalog = tokio::spawn(catalog(projected, observed, publish));
+        assert!(
+            tokio::time::timeout(Duration::from_millis(25), published.changed())
+                .await
+                .is_err()
+        );
+
+        metrics.send_replace(Projection {
+            revision: 1,
+            schemes: vec![(
+                "{381b4222-f694-41f0-9685-ff5bb260df2e}".into(),
+                "Balanced".into(),
+            )],
+            saver_control: true,
+            ..Default::default()
+        });
+        tokio::time::timeout(Duration::from_secs(2), published.changed())
+            .await
+            .unwrap()
+            .unwrap();
+        let first = published.borrow_and_update();
+        assert!(first.catalog.performance && first.catalog.energy_saver);
+        assert_eq!(first.catalog.power_schemes.len(), 1);
+        catalog.abort();
     }
 }

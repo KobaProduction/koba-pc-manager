@@ -70,13 +70,14 @@ impl Editor {
             }
         });
         for preset in state.presets.iter() {
+            let primary = preset.id == presets::STARTER_POWER_ID;
             ui.horizontal_wrapped(|ui| {
-                ui.strong(title(locale, &preset.title, preset.default_title));
+                ui.strong(title(locale, &preset.title, preset.default_title, primary));
                 for button in &preset.buttons {
                     ui.add(
                         egui::WidgetAtom::new((
                             icon(&button.icon),
-                            title(locale, &button.title, button.default_title),
+                            title(locale, &button.title, button.default_title, primary),
                         ))
                         .wrap_mode(egui::TextWrapMode::Wrap),
                     );
@@ -569,6 +570,7 @@ fn edit_preset(
     catalog: &Catalog,
     order: RowOrder,
 ) -> Option<CollectionAction> {
+    let primary = preset.id == presets::STARTER_POWER_ID;
     egui::Frame::group(ui.style())
         .inner_margin(10.0)
         .show(ui, |ui| {
@@ -581,6 +583,7 @@ fn edit_preset(
                     &mut preset.title,
                     &mut preset.default_title,
                     locale.text("Preset name", "Название пресета"),
+                    primary,
                 );
             });
             ui.horizontal(|ui| {
@@ -597,7 +600,7 @@ fn edit_preset(
                 2..=8,
                 locale.text("Add button", "Добавить кнопку"),
                 || new_button(locale, ""),
-                |ui, button, order| edit_button(ui, locale, button, &actions, order),
+                |ui, button, order| edit_button(ui, locale, button, &actions, order, primary),
             );
             reorder
         })
@@ -610,6 +613,7 @@ fn edit_button(
     button: &mut Button,
     actions: &[(Action, String)],
     order: RowOrder,
+    primary: bool,
 ) -> Option<CollectionAction> {
     ui.separator();
     let reorder = order.row(ui, locale, |ui| {
@@ -620,6 +624,7 @@ fn edit_button(
             &mut button.title,
             &mut button.default_title,
             locale.text("Button name", "Название кнопки"),
+            primary,
         );
     });
     collection(
@@ -832,8 +837,15 @@ fn choices(catalog: &Catalog, locale: Locale) -> Vec<(Action, String)> {
     options
 }
 
-fn caption(ui: &mut Ui, locale: Locale, text: &mut String, identity: &mut u8, hint: &str) {
-    let mut visible = title(locale, text, *identity).to_owned();
+fn caption(
+    ui: &mut Ui,
+    locale: Locale,
+    text: &mut String,
+    identity: &mut u8,
+    hint: &str,
+    primary: bool,
+) {
+    let mut visible = title(locale, text, *identity, primary).to_owned();
     if ui
         .add(
             egui::TextEdit::singleline(&mut visible)
@@ -875,11 +887,15 @@ fn id() -> Option<String> {
     Some(format!("{:032x}", u128::from_be_bytes(bytes)))
 }
 
-fn title(locale: Locale, text: &str, identity: u8) -> &str {
-    match identity {
-        1 => locale.text("Power", "Питание"),
-        2 => locale.text("Economy", "Экономия"),
-        3 => locale.text("Performance", "Производительность"),
+fn title(locale: Locale, text: &str, identity: u8, primary: bool) -> &str {
+    match (primary, identity) {
+        (true, 1) => locale.text("Preset", "Пресет"),
+        (true, 2) => locale.text("Minimum", "Минимальный"),
+        (true, 3) => locale.text("Maximum", "Максимальный"),
+        (true, 4) => locale.text("Main", "Основной"),
+        (false, 1) => locale.text("Power", "Питание"),
+        (false, 2) => locale.text("Economy", "Экономия"),
+        (false, 3) => locale.text("Performance", "Производительность"),
         _ => text,
     }
 }
@@ -893,19 +909,23 @@ pub fn dashboard(
     ready: bool,
 ) {
     for preset in state.presets.iter().filter(|preset| preset.visible) {
+        let primary = preset.id == presets::STARTER_POWER_ID;
+        let active = state.active_presets.get(&preset.id);
         ui.group(|ui| {
             ui.set_min_width(ui.available_width());
             if ready && !controls.available() {
                 ui.visuals_mut().disabled_alpha = 1.0;
             }
-            ui.strong(title(locale, &preset.title, preset.default_title));
+            ui.strong(title(locale, &preset.title, preset.default_title, primary));
             for row in preset.buttons.chunks(2) {
                 ui.columns(row.len(), |columns| {
                     for (cell, button) in columns.iter_mut().zip(row) {
-                        let caption = title(locale, &button.title, button.default_title);
+                        let caption = title(locale, &button.title, button.default_title, primary);
                         let available =
                             ready && controls.available() && state.catalog.plan(button).is_some();
-                        let control = egui::Button::new((icon(&button.icon), caption)).truncate();
+                        let control = egui::Button::new((icon(&button.icon), caption))
+                            .selected(ready && state.connected && active == Some(&button.id))
+                            .truncate();
                         let size = [cell.available_width(), cell.spacing().interact_size.y];
                         if cell
                             .add_enabled_ui(available, |ui| ui.add_sized(size, control))
@@ -931,7 +951,9 @@ mod drag_tests {
 
     #[test]
     fn rejected_or_unconfirmed_save_leaves_the_preset_draft_intact() {
-        let original = Arc::new(vec![Catalog::default().starter(&[])]);
+        let mut saved = Catalog::default().starter();
+        saved.visible = false;
+        let original = Arc::new(vec![saved]);
         let mut presets = original.as_ref().clone();
         presets[0].visible = true;
         let (receipt, result) = tokio::sync::oneshot::channel();

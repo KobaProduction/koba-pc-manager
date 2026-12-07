@@ -86,6 +86,7 @@ class WssClientTest(unittest.IsolatedAsyncioTestCase):
         self.redirect = False
         self.redirect_received = False
         self.pair_requests = []
+        self.interrupt_handshake = False
         app = web.Application()
         app.router.add_get("/redmibook/v1", self._serve)
         app.router.add_get("/redmibook/v1/pair", self._pair)
@@ -127,6 +128,11 @@ class WssClientTest(unittest.IsolatedAsyncioTestCase):
         self.socket = socket
         auth = await socket.receive_json()
         if auth != {"type": "auth", "protocol": 1, "token": TOKEN}:
+            await socket.send_json({"type": "auth_error", "status": "denied"})
+            await socket.close()
+            return socket
+        if self.interrupt_handshake:
+            self.interrupt_handshake = False
             await socket.close(code=WSCloseCode.POLICY_VIOLATION)
             return socket
         await socket.send_json({
@@ -188,6 +194,26 @@ class WssClientTest(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(CLIENT.InvalidProtocol):
             await wrong_device.connect("another-laptop")
         self.assertIsNone(wrong_device.snapshot)
+
+    async def test_policy_close_reconnects_with_the_saved_credential(self):
+        client = self._client()
+        self.interrupt_handshake = True
+        with self.assertRaises(CLIENT.ConnectionFailed) as handshake:
+            await client.connect("test-device")
+        self.assertNotIsInstance(handshake.exception, CLIENT.AuthenticationFailed)
+        await client.connect("test-device")
+
+        closing = asyncio.create_task(self.socket.close(code=WSCloseCode.POLICY_VIOLATION))
+        try:
+            with self.assertRaises(CLIENT.ConnectionFailed) as stream:
+                await asyncio.wait_for(client.listen(), 2)
+            self.assertNotIsInstance(stream.exception, CLIENT.AuthenticationFailed)
+        finally:
+            await client.disconnect()
+            await closing
+
+        await client.connect("test-device")
+        self.assertEqual(client.snapshot.data["volume"], 50)
 
     async def test_reject_untrusted_certificate_and_redirect(self):
         with self.assertRaises(CLIENT.ConnectionFailed):

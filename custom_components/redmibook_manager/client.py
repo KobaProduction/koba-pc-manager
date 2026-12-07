@@ -30,6 +30,7 @@ PROTOCOL = 1
 MAX_FRAME = 64 * 1024
 HANDSHAKE_TIMEOUT = 8
 COMMAND_TIMEOUT = 12
+PRESET_TIMEOUT = 47
 DEVICE_ID = re.compile(r"[A-Za-z0-9_-]{1,128}")
 PAIRING_TOKEN = re.compile(r"[A-Za-z0-9_-]{43}")
 DNS_LABEL = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?")
@@ -63,6 +64,7 @@ class Identity:
     device_id: str
     name: str
     mac_address: str | None = None
+    model: str | None = None
 
 
 @dataclass(frozen=True)
@@ -135,12 +137,12 @@ async def reject_redirect(
     return response
 
 
-async def _frame(socket: ClientWebSocketResponse) -> dict[str, Any]:
+async def _frame(socket: ClientWebSocketResponse, *, pairing: bool = False) -> dict[str, Any]:
     try:
         message = await socket.receive()
     except (ClientError, OSError, TimeoutError) as err:
         raise ConnectionFailed("Connection lost") from err
-    if message.type is WSMsgType.CLOSE and message.data == WSCloseCode.POLICY_VIOLATION:
+    if pairing and message.type is WSMsgType.CLOSE and message.data == WSCloseCode.POLICY_VIOLATION:
         raise AuthenticationFailed
     if message.type is not WSMsgType.TEXT:
         raise ConnectionFailed("Connection closed")
@@ -180,7 +182,9 @@ def _identity(frame: dict[str, Any], reply_type: str, expected_id: str | None) -
     mac = raw_mac.lower().replace("-", ":") if isinstance(raw_mac, str) else ""
     if not MAC_ADDRESS.fullmatch(mac) or mac == "00:00:00:00:00:00" or int(mac[:2], 16) & 1:
         mac = None
-    return Identity(device_id, name, mac)
+    raw_model = frame.get("model")
+    model = raw_model.strip() if isinstance(raw_model, str) and len(raw_model) <= 128 else ""
+    return Identity(device_id, name, mac, model or None)
 
 
 class LaptopClient:
@@ -227,7 +231,7 @@ class LaptopClient:
                     {"type": "pair", "protocol": PROTOCOL, "device_id": expected_id or "",
                      "code": code}
                 )
-                frame = await _frame(socket)
+                frame = await _frame(socket, pairing=True)
         except ServerFingerprintMismatch as err:
             raise AuthenticationFailed("Laptop certificate changed") from err
         except (TimeoutError, ClientError, OSError) as err:
@@ -247,8 +251,8 @@ class LaptopClient:
             {"type": "auth", "protocol": PROTOCOL, "token": self._token}
         )
         frame = await _frame(socket)
-        if frame.get("type") in ("auth_error", "auth_denied") or frame.get("status") == "denied":
-            raise AuthenticationFailed
+        if frame.get("type") in ("auth_error", "auth_denied"):
+            raise AuthenticationFailed("Laptop rejected the saved credential")
         identity = _identity(frame, "auth_ok", expected_id)
         snapshot = await _subscribe(socket)
         self.identity = identity
@@ -295,7 +299,7 @@ class LaptopClient:
         reply: asyncio.Future[str] = asyncio.get_running_loop().create_future()
         self._pending = (request_id, reply)
         try:
-            async with asyncio.timeout(COMMAND_TIMEOUT):
+            async with asyncio.timeout(PRESET_TIMEOUT if action == "preset.apply" else COMMAND_TIMEOUT):
                 await socket.send_json(
                     {
                         "type": "command",

@@ -28,6 +28,7 @@ use koba_local_ipc::{
     integrations::{
         AdminJob, AdminOperation, AdminReply, AdminState, IntegrationServer, PairingGate,
     },
+    preference_server::PreferencePublication,
 };
 use tokio::{
     sync::{mpsc, watch},
@@ -59,6 +60,8 @@ pub struct Binding {
     pub settings: watch::Receiver<Arc<Settings>>,
     pub devices: watch::Receiver<DeviceSnapshot>,
     pub projected: watch::Receiver<projection::Projection>,
+    pub preferences: watch::Receiver<PreferencePublication>,
+    pub nfc: Option<watch::Receiver<Option<bool>>>,
     pub invalidate: mpsc::Sender<()>,
     pub commands: mpsc::Sender<ControlJob>,
     pub updates: mpsc::Sender<IntegrationUpdate>,
@@ -90,6 +93,8 @@ impl Host {
             gate,
             settings: input.settings,
             projected: input.projected,
+            preferences: input.preferences,
+            nfc: input.nfc,
             devices: input.devices,
             links: interfaces,
             commands: input.commands,

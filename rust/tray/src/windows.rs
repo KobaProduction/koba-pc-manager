@@ -88,10 +88,9 @@ pub fn run(show_dashboard: bool) -> io::Result<()> {
         }),
     };
     let window = create_window(&state)?;
-    if !state.add_icon(window) {
-        destroy(window);
-        return Err(io::Error::other("Windows could not add the tray icon"));
-    }
+    // At sign-in the notification area may still be starting. Keep the top-level
+    // window alive so Explorer's TaskbarCreated broadcast can register the icon.
+    state.add_icon(window);
     if show_dashboard {
         state
             .dashboard
@@ -154,7 +153,7 @@ struct State {
 
 impl State {
     #[allow(unsafe_code)]
-    fn add_icon(&self, window: HWND) -> bool {
+    fn add_icon(&self, window: HWND) {
         let mut data = icon_data(window);
         data.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP | NIF_SHOWTIP;
         data.uCallbackMessage = TRAY_EVENT;
@@ -164,12 +163,11 @@ impl State {
         }
         // Explorer copies this icon and tooltip out of the initialized packet.
         if unsafe { Shell_NotifyIconW(NIM_ADD, &data) } == 0 {
-            return false;
+            return;
         }
         data.Anonymous.uVersion = NOTIFYICON_VERSION_4;
         self.packed_events
             .set(unsafe { Shell_NotifyIconW(NIM_SETVERSION, &data) } != 0);
-        true
     }
 
     fn open_manager(&self) {
@@ -519,7 +517,7 @@ unsafe extern "system" fn procedure(
             return 0;
         }
         if message == state.taskbar_created {
-            let _ = state.add_icon(window);
+            state.add_icon(window);
             return 0;
         }
     }

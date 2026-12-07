@@ -6,7 +6,7 @@ use std::{
 
 use koba_domain::{
     preferences::{PreferenceChange, PreferenceSnapshot},
-    presets::{Catalog, Preset, migrate_starter},
+    presets::{Catalog, Preset, STARTER_POWER_ID, migrate_starter},
 };
 use koba_local_ipc::preferences::project_document;
 use serde_json::{Value, json};
@@ -18,6 +18,11 @@ const SETTINGS_LIMIT: usize = 65_536;
 pub struct Store {
     _ownership: File,
     path: PathBuf,
+    document: Value,
+    snapshot: PreferenceSnapshot,
+}
+
+pub struct StagedIntegrations {
     document: Value,
     snapshot: PreferenceSnapshot,
 }
@@ -114,6 +119,19 @@ impl Store {
     }
 
     pub fn save_integrations(&mut self, settings: &Settings) -> io::Result<()> {
+        let (staged, _) = self.stage_integrations(settings)?;
+        self.commit_integrations(staged);
+        Ok(())
+    }
+
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+
+    pub fn stage_integrations(
+        &self,
+        settings: &Settings,
+    ) -> io::Result<(StagedIntegrations, Vec<u8>)> {
         let mut candidate = self.document.clone();
         settings.document(&mut candidate);
         candidate["schema"] = json!(1);
@@ -123,11 +141,20 @@ impl Store {
                 .checked_add(1)
                 .ok_or_else(|| io::Error::other("settings revision exhausted"))?
         );
-        let validated = project_document(&candidate)?;
-        serialized(&candidate)?;
-        self.document = candidate;
-        self.snapshot = validated;
-        Ok(())
+        let snapshot = project_document(&candidate)?;
+        let bytes = serialized(&candidate)?;
+        Ok((
+            StagedIntegrations {
+                document: candidate,
+                snapshot,
+            },
+            bytes,
+        ))
+    }
+
+    pub fn commit_integrations(&mut self, staged: StagedIntegrations) {
+        self.document = staged.document;
+        self.snapshot = staged.snapshot;
     }
 
     pub fn presets(&self) -> Vec<Preset> {
@@ -149,8 +176,7 @@ impl Store {
                 "preferences changed while the preset editor was open",
             ));
         }
-        let starter = catalog.starter(self.snapshot.refresh_cycle.values());
-        self.update_presets(vec![starter], Some(2))
+        self.update_presets(vec![catalog.starter()], Some(3))
     }
 
     pub fn reset_preferences(&mut self, revision: u64, catalog: &Catalog) -> io::Result<bool> {
@@ -179,12 +205,12 @@ impl Store {
         ] {
             ui.remove(key);
         }
-        let starter = catalog.starter(self.snapshot.refresh_cycle.values());
+        let starter = catalog.starter();
         ui.insert(
             "trayPresets".into(),
             koba_local_ipc::presets::encode(&[starter])?,
         );
-        ui.insert("starterPresetVersion".into(), json!(2));
+        ui.insert("starterPresetVersion".into(), json!(3));
         if candidate == self.document {
             return Ok(false);
         }
@@ -201,20 +227,29 @@ impl Store {
         let version = self.document["ui"]["starterPresetVersion"]
             .as_u64()
             .unwrap_or_default();
-        if version >= 2 || *catalog == Catalog::default() {
+        if version >= 3
+            || !catalog.performance && !catalog.energy_saver && catalog.power_schemes.is_empty()
+        {
             return Ok(false);
         }
         let mut presets = koba_local_ipc::presets::decode(&self.document["ui"]["trayPresets"])?;
-        for preset in &mut presets {
-            migrate_starter(preset);
+        if version < 2 {
+            for preset in &mut presets {
+                migrate_starter(preset);
+            }
         }
-        if version == 0
+        let starter = catalog.starter();
+        if (version == 0 || presets.iter().any(|preset| preset.id == "starter-energy"))
             && presets.len() < 16
-            && !presets.iter().any(|preset| preset.id == "starter-energy")
+            && !presets.iter().any(|preset| preset.id == STARTER_POWER_ID)
+            && starter
+                .buttons
+                .iter()
+                .any(|button| !button.actions.is_empty())
         {
-            presets.push(catalog.starter(self.snapshot.refresh_cycle.values()));
+            presets.insert(0, starter);
         }
-        self.update_presets(presets, Some(2))
+        self.update_presets(presets, Some(3))
     }
 
     fn update_presets(

@@ -82,6 +82,22 @@
       },
       "power_scheme": {
         "name": "Схема питания"
+      },
+      "charge_limit": {
+        "name": "Порог заряда"
+      },
+      "preset": {
+        "name": "Пресет",
+        "state": {
+          "economy": "Минимальный",
+          "balanced": "Основной",
+          "performance": "Максимальный"
+        }
+      }
+    },
+    "switch": {
+      "energy_saver": {
+        "name": "Энергосбережение"
       }
     },
     "sensor": {
@@ -89,19 +105,22 @@
         "name": "Загрузка процессора"
       },
       "memory_percent": {
-        "name": "Использование памяти"
+        "name": "Оперативная память"
       },
       "memory_total_bytes": {
-        "name": "Объём оперативной памяти"
+        "name": "Всего оперативной памяти"
       },
       "memory_used_bytes": {
-        "name": "Занято оперативной памяти"
+        "name": "Занято ОЗУ"
       },
       "battery_percent": {
         "name": "Заряд батареи"
       },
       "battery_power_watts": {
-        "name": "Мощность батареи (разряд со знаком плюс)"
+        "name": "Разряд / заряд"
+      },
+      "battery_wear_percent": {
+        "name": "Износ батареи"
       }
     },
     "binary_sensor": {
@@ -110,6 +129,9 @@
       },
       "battery_charging": {
         "name": "Зарядка батареи"
+      },
+      "nfc_field": {
+        "name": "Поднесение к NFC"
       }
     }
   },

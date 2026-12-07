@@ -101,6 +101,17 @@ impl Controls {
                     dashboard_refresh(ui, locale, current, rates, settings.refresh_cycle.values())
                         .or(command);
             }
+            if sections.has(2)
+                && let Observation::Ready(current) = snapshot.charge_limit
+            {
+                command = ui
+                    .horizontal_wrapped(|ui| {
+                        ui.strong(locale.text("Charge limit", "Порог заряда"));
+                        charge(ui, current)
+                    })
+                    .inner
+                    .or(command);
+            }
             command
         });
     }

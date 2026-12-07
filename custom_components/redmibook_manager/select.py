@@ -1,5 +1,7 @@
 """Separate firmware and OS power selectors."""
 
+from collections import Counter
+
 from homeassistant.components.select import SelectEntity
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
@@ -11,6 +13,8 @@ from .runtime import RedmiBookEntry
 
 PARALLEL_UPDATES = 0
 PROFILES = ("quiet", "balanced", "performance")
+CHARGE_LIMITS = {"80%": 80, "100%": 100}
+PRESET_TITLES = {2: "economy", 3: "performance", 4: "balanced"}
 
 
 async def async_setup_entry(
@@ -22,6 +26,8 @@ async def async_setup_entry(
         lambda: (
             FirmwareProfile(entry.runtime_data, "firmware_profile"),
             PowerScheme(entry.runtime_data, "power_scheme"),
+            ChargeLimit(entry.runtime_data, "charge_limit"),
+            PowerPreset(entry.runtime_data, "preset"),
         ),
     )
 
@@ -31,6 +37,7 @@ class FirmwareProfile(RemoteEntity, SelectEntity):
 
     _attr_options = list(PROFILES)
     _attr_icon = "mdi:speedometer"
+    _attr_entity_registry_visible_default = False
 
     @property
     def current_option(self) -> str | None:
@@ -85,5 +92,59 @@ class PowerScheme(RemoteEntity, SelectEntity):
         for scheme, name in self._schemes().items():
             if name == option:
                 await self.request(self.key, "power_scheme.set", id=scheme)
+                return
+        raise HomeAssistantError(translation_domain=DOMAIN, translation_key="invalid_option")
+
+
+class ChargeLimit(RemoteEntity, SelectEntity):
+    """Select a supported hardware charge target."""
+
+    _attr_options = list(CHARGE_LIMITS)
+    _attr_icon = "mdi:battery-lock"
+
+    @property
+    def current_option(self) -> str | None:
+        value = self.observed(self.key)
+        return f"{value}%" if type(value) is int and value in CHARGE_LIMITS.values() else None
+
+    async def async_select_option(self, option: str) -> None:
+        if option not in CHARGE_LIMITS:
+            raise HomeAssistantError(translation_domain=DOMAIN, translation_key="invalid_option")
+        await self.request(self.key, "charge_limit.set", percent=CHARGE_LIMITS[option])
+
+
+class PowerPreset(RemoteEntity, SelectEntity):
+    """Apply an available saved preset and use observed state to show the match."""
+
+    _attr_icon = "mdi:tune-variant"
+
+    def _presets(self) -> dict[str, str]:
+        snapshot = self.runtime.client.snapshot
+        if snapshot is None or not isinstance(rows := snapshot.capabilities.get("presets"), list):
+            return {}
+        labels = {}
+        for row in rows:
+            if not isinstance(row, dict):
+                continue
+            identifier, name, caption = row.get("id"), row.get("name"), row.get("default_title")
+            if isinstance(identifier, str) and 0 < len(identifier) <= 129 and isinstance(name, str):
+                title = PRESET_TITLES.get(caption) if type(caption) is int else None
+                labels[identifier] = title or name or identifier
+        counts = Counter(labels.values())
+        return {key: f"{label} ({key})" if counts[label] > 1 else label for key, label in labels.items()}
+
+    @property
+    def options(self) -> list[str]:
+        return list(self._presets().values())
+
+    @property
+    def current_option(self) -> str | None:
+        identifier = self.observed(self.key)
+        return self._presets().get(identifier) if isinstance(identifier, str) else None
+
+    async def async_select_option(self, option: str) -> None:
+        for identifier, label in self._presets().items():
+            if option == label:
+                await self.request(self.key, "preset.apply", id=identifier)
                 return
         raise HomeAssistantError(translation_domain=DOMAIN, translation_key="invalid_option")

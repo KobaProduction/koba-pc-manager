@@ -160,7 +160,7 @@ impl Controller {
         } = &job.command
         {
             return self
-                .execute_preset(&machine, preset_id, button_id, &job.complete)
+                .execute_preset(&machine, preset_id, button_id, job)
                 .await;
         }
         self.apply(&machine, job.command.clone(), job.authorized.clone())
@@ -172,28 +172,23 @@ impl Controller {
         machine: &MachineClient,
         preset_id: &str,
         button_id: &str,
-        waiting: &tokio::sync::oneshot::Sender<Outcome>,
+        job: &ControlJob,
     ) -> Outcome {
         let plan = {
             let current = self.preferences.borrow();
-            let button = current
-                .presets
-                .iter()
-                .find(|preset| preset.id == preset_id)
-                .and_then(|preset| preset.buttons.iter().find(|button| button.id == button_id));
-            let Some(button) = button else {
-                return Outcome::Invalid;
-            };
-            current.catalog.plan(button)
+            current
+                .catalog
+                .find_plan(&current.presets, preset_id, button_id)
         };
-        let Some(plan) = plan else {
-            return Outcome::Unsupported;
+        let plan = match plan {
+            Ok(plan) => plan,
+            Err(outcome) => return outcome,
         };
         for command in plan {
-            if waiting.is_closed() {
+            if job.complete.is_closed() {
                 return Outcome::TimedOut;
             }
-            let result = self.apply(machine, command, None).await;
+            let result = self.apply(machine, command, job.authorized.clone()).await;
             if result != Outcome::Confirmed {
                 return result;
             }

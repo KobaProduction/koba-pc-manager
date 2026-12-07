@@ -19,15 +19,19 @@ pub enum DevicePermission {
     Playback,
     Performance,
     PowerScheme,
+    ChargeLimit,
+    EnergySaver,
 }
 
 impl DevicePermission {
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 7] = [
         Self::Brightness,
         Self::Volume,
         Self::Playback,
         Self::Performance,
         Self::PowerScheme,
+        Self::ChargeLimit,
+        Self::EnergySaver,
     ];
 
     fn bit(self) -> u8 {
@@ -36,12 +40,13 @@ impl DevicePermission {
 }
 
 impl Permissions {
-    pub const ALL_DEVICES: u8 = 31;
+    pub const LEGACY_DEVICES: u8 = 31;
+    pub const ALL_DEVICES: u8 = 127;
     pub const DEFAULT_CONNECTION: Self = Self {
         read: true,
         lock: true,
         shutdown: false,
-        devices: Self::ALL_DEVICES,
+        devices: Self::LEGACY_DEVICES,
     };
 
     pub fn device(self, permission: DevicePermission) -> bool {
@@ -65,6 +70,10 @@ impl Permissions {
                 self.device(DevicePermission::Performance)
             }
             Control::PowerScheme(_) => self.device(DevicePermission::PowerScheme),
+            Control::Firmware(FirmwareCommand::ChargeLimit(_)) => {
+                self.device(DevicePermission::ChargeLimit)
+            }
+            Control::EnergySaver(_) => self.device(DevicePermission::EnergySaver),
             Control::Lock => self.lock,
             Control::Shutdown => self.shutdown,
             _ => false,

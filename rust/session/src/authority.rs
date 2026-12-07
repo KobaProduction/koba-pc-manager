@@ -8,7 +8,7 @@ use tokio::{
     time::{Instant, sleep_until},
 };
 
-use crate::remote::config::Settings;
+use crate::remote::{config::Settings, projection::PresetContext};
 use crate::store::{Store, write_document};
 
 const COALESCE: Duration = Duration::from_millis(250);
@@ -22,7 +22,8 @@ pub struct Authority {
     saving: Option<JoinHandle<(u64, io::Result<()>)>>,
     durable_revision: u64,
     integrations: Option<Integrations>,
-    catalog: Option<watch::Receiver<Catalog>>,
+    catalog: Option<watch::Receiver<PresetContext>>,
+    preset_context: PresetContext,
     #[cfg(windows)]
     reset_charge: Option<ChargeReset>,
 }
@@ -66,6 +67,7 @@ impl Authority {
             save_failed: false,
             presets: Arc::new(store.presets()),
             catalog: Arc::new(Catalog::default()),
+            active_presets: Arc::default(),
         });
         let (publish_changes, changes) = mpsc::channel(16);
         let result = Self {
@@ -77,13 +79,14 @@ impl Authority {
             durable_revision: snapshot.revision,
             integrations: None,
             catalog: None,
+            preset_context: PresetContext::default(),
             #[cfg(windows)]
             reset_charge: None,
         };
         (result, state, publish_changes)
     }
 
-    pub fn attach_catalog(&mut self, catalog: watch::Receiver<Catalog>) {
+    pub fn attach_catalog(&mut self, catalog: watch::Receiver<PresetContext>) {
         self.catalog = Some(catalog);
     }
 
@@ -124,7 +127,7 @@ impl Authority {
                 }
                 update = await_update(self.integrations.as_mut()) => {
                     if let Some(update) = update {
-                        self.apply_integration(update);
+                        self.apply_integration(update).await;
                     } else {
                         self.integrations = None;
                     }
@@ -178,52 +181,116 @@ impl Authority {
             .reset_preferences(revision, &self.publisher.borrow().catalog)
     }
 
-    fn apply_catalog(&mut self, catalog: Catalog) {
-        let result = self.store.init_presets(&catalog);
-        self.publisher
-            .send_modify(|current| current.catalog = Arc::new(catalog));
+    fn apply_catalog(&mut self, context: PresetContext) {
+        let result = self.store.init_presets(&context.catalog);
+        self.preset_context = context;
         if matches!(result, Ok(true)) {
             self.changed();
+        } else {
+            self.publish_preferences();
         }
     }
 
-    fn apply_integration(&mut self, update: IntegrationUpdate) {
+    async fn apply_integration(&mut self, update: IntegrationUpdate) {
         if update.completed.is_closed() {
             return;
         }
-        let mut settings = self.store.integrations();
         let result = match update.mutation {
-            IntegrationMutation::Change(change) => settings.apply(change),
+            IntegrationMutation::Change(change) => self.apply_integration_change(change),
             IntegrationMutation::HomeAssistantToken {
                 digest,
                 gate,
                 ticket,
-            } if settings.home_assistant.enabled && gate.ticket() == Some(ticket) => {
-                settings.home_assistant.token_digest = digest;
-                Ok(None)
-            }
-            IntegrationMutation::HomeAssistantToken { .. } => Err("pairing-closed"),
+            } => self
+                .commit_home_assistant_token(digest, &gate, ticket, &update.completed)
+                .await
+                .map(|()| None),
         };
-        let result = result.and_then(|issued| {
-            self.store
-                .save_integrations(&settings)
-                .map_err(|_| "save-failed")?;
-            if let Some(integrations) = &self.integrations {
-                integrations.publisher.send_replace(Arc::new(settings));
-            }
-            self.changed();
-            Ok(issued)
-        });
         let _ = update.completed.send(result);
     }
 
+    fn apply_integration_change(&mut self, change: Change) -> Result<Option<String>, &'static str> {
+        let mut settings = self.store.integrations();
+        let issued = settings.apply(change)?;
+        self.store
+            .save_integrations(&settings)
+            .map_err(|_| "save-failed")?;
+        self.publish_integrations(settings);
+        Ok(issued)
+    }
+
+    async fn commit_home_assistant_token(
+        &mut self,
+        digest: String,
+        gate: &koba_local_ipc::integrations::PairingGate,
+        ticket: u64,
+        reply: &oneshot::Sender<Result<Option<String>, &'static str>>,
+    ) -> Result<(), &'static str> {
+        // An older queued write must never overwrite the newly issued credential.
+        if let Some(task) = self.saving.take() {
+            match task.await {
+                Ok((revision, saved)) => self.complete_save(revision, saved),
+                Err(error) => {
+                    self.complete_save(self.durable_revision, Err(io::Error::other(error)))
+                }
+            }
+        }
+        let mut settings = self.store.integrations();
+        if reply.is_closed() || !settings.home_assistant.enabled || gate.ticket() != Some(ticket) {
+            return Err("pairing-closed");
+        }
+        settings.home_assistant.token_digest = digest;
+        let (staged, bytes) = self
+            .store
+            .stage_integrations(&settings)
+            .map_err(|_| "save-failed")?;
+        let path = self.store.path().to_owned();
+        tokio::task::spawn_blocking(move || write_document(&path, &bytes))
+            .await
+            .map_err(|_| "save-failed")?
+            .map_err(|_| "save-failed")?;
+        self.store.commit_integrations(staged);
+        self.publish_integrations(settings);
+        self.save_at = None;
+        self.complete_save(self.store.snapshot().revision, Ok(()));
+        Ok(())
+    }
+
+    fn publish_integrations(&mut self, settings: Settings) {
+        if let Some(integrations) = &self.integrations {
+            integrations.publisher.send_replace(Arc::new(settings));
+        }
+        self.changed();
+    }
+
     fn changed(&mut self) {
-        self.publisher.send_modify(|current| {
-            current.snapshot = self.store.snapshot();
-            current.presets = Arc::new(self.store.presets());
-        });
+        self.publish_preferences();
         self.save_at
             .get_or_insert_with(|| Instant::now() + COALESCE);
+    }
+
+    fn publish_preferences(&self) {
+        let snapshot = self.store.snapshot();
+        let context = &self.preset_context;
+        self.publisher.send_if_modified(|current| {
+            let mut changed = current.snapshot != snapshot;
+            if changed {
+                current.snapshot = snapshot;
+                current.presets = Arc::new(self.store.presets());
+            }
+            if *current.catalog != context.catalog {
+                current.catalog = Arc::new(context.catalog.clone());
+                changed = true;
+            }
+            let active = context
+                .observed
+                .active_presets(&context.catalog, &current.presets);
+            if *current.active_presets != active {
+                current.active_presets = Arc::new(active);
+                changed = true;
+            }
+            changed
+        });
     }
 
     fn start_save(&mut self) -> io::Result<()> {
@@ -289,7 +356,9 @@ impl ChargeReset {
     }
 }
 
-async fn await_catalog(catalog: Option<&mut watch::Receiver<Catalog>>) -> Option<Catalog> {
+async fn await_catalog(
+    catalog: Option<&mut watch::Receiver<PresetContext>>,
+) -> Option<PresetContext> {
     let Some(catalog) = catalog else {
         return future::pending().await;
     };

@@ -139,7 +139,8 @@ This instruction overrides the delegated Reviewer requirement while it remains a
 - Significant changes require an independent Reviewer pass. A delegated reviewer owns
   read-only review, never edits the author's implementation. Review one integrated revision.
 - Use Issues for mutable tasks and findings; documentation owns durable contracts.
-- Use `koba-ai-agent` for publication; a separate reviewer owns PR review/merge.
+- Use the locally authenticated GitHub account for publication. A separate reviewer
+  owns PR review and merge.
   Do not self-approve or self-merge. Never bypass provider branch restrictions.
 - **Publication authorization:** local builds, tests, documentation and previews do
   not authorize Git mutations. The owner authorized the current checkpoint commit,

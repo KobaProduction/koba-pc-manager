@@ -65,11 +65,7 @@ fn refresh_interval(
 
 fn battery_details(ui: &mut Ui, locale: Locale, battery: &BatteryTelemetry) {
     let capacity = locale.text("Wh", "Вт·ч");
-    let wear = battery
-        .full_wh
-        .zip(battery.design_wh)
-        .filter(|(_, design)| *design > 0.0)
-        .map(|(full, design)| ((design - full) / design * 100.0).clamp(0.0, 100.0));
+    let wear = battery.wear_percent();
     let rate = if battery.discharging == Some(true) {
         locale.text("Discharge", "Разряд")
     } else if battery.charging == Some(true) {

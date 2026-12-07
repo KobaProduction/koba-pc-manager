@@ -13,6 +13,7 @@ use koba_domain::{
 use koba_local_ipc::{
     controls::{ControlJob, dispatch_guarded},
     integrations::PairingGate,
+    preference_server::PreferencePublication,
 };
 use serde_json::{Value, json};
 use tokio::sync::{Semaphore, mpsc, oneshot, watch};
@@ -35,6 +36,8 @@ pub struct Gateway {
     pub settings: watch::Receiver<Arc<Settings>>,
     pub projected: watch::Receiver<Projection>,
     pub devices: watch::Receiver<DeviceSnapshot>,
+    pub preferences: watch::Receiver<PreferencePublication>,
+    pub nfc: Option<watch::Receiver<Option<bool>>>,
     pub connected: Arc<Semaphore>,
     pub links: watch::Receiver<Vec<Link>>,
     epoch: String,
@@ -59,6 +62,11 @@ pub enum Caller {
     Anonymous(Peer),
 }
 
+pub(super) enum HomeAssistantAuthError {
+    InvalidCredential,
+    Unavailable,
+}
+
 struct PendingCode {
     digest: String,
     expires: Instant,
@@ -72,6 +80,8 @@ pub struct Setup {
     pub settings: watch::Receiver<Arc<Settings>>,
     pub projected: watch::Receiver<Projection>,
     pub devices: watch::Receiver<DeviceSnapshot>,
+    pub preferences: watch::Receiver<PreferencePublication>,
+    pub nfc: Option<watch::Receiver<Option<bool>>>,
     pub links: watch::Receiver<Vec<Link>>,
     pub commands: mpsc::Sender<ControlJob>,
     pub updates: mpsc::Sender<IntegrationUpdate>,
@@ -87,6 +97,8 @@ impl Gateway {
             settings: setup.settings,
             projected: setup.projected,
             devices: setup.devices,
+            preferences: setup.preferences,
+            nfc: setup.nfc,
             connected: Arc::new(Semaphore::new(8)),
             links: setup.links,
             epoch: config::credential()?,
@@ -108,16 +120,26 @@ impl Gateway {
         )
     }
 
+    pub fn home_assistant_view(&self, permissions: Permissions) -> Value {
+        let projected = self.projected.borrow();
+        let devices = self.devices.borrow();
+        let mut frame = projection::state(&self.epoch, &projected, &devices, permissions);
+        projection::home_assistant(
+            &mut frame,
+            &projected,
+            &devices,
+            &self.preferences.borrow(),
+            self.nfc.as_ref().and_then(|presence| *presence.borrow()),
+            permissions,
+        );
+        frame
+    }
+
     pub fn grant(&self, caller: &Caller) -> Option<Permissions> {
         let current = self.settings.borrow();
         match caller {
-            Caller::HomeAssistant { digest, peer }
-                if current.home_assistant.enabled
-                    && current.home_assistant.read
-                    && current.home_assistant.port == peer.local.port()
-                    && config::equal_digest(&current.home_assistant.token_digest, digest) =>
-            {
-                Some(current.home_assistant.permissions())
+            Caller::HomeAssistant { digest, peer } => {
+                home_assistant_access(&current.home_assistant, digest, *peer).ok()
             }
             Caller::Mcp { digest, peer }
                 if !current.mcp.anonymous
@@ -140,6 +162,17 @@ impl Gateway {
         }
     }
 
+    pub(super) fn authenticate_home_assistant(
+        &self,
+        token: &str,
+        peer: Peer,
+    ) -> Result<Caller, HomeAssistantAuthError> {
+        let current = self.settings.borrow();
+        let digest = config::token_digest(token).unwrap_or_default();
+        home_assistant_access(&current.home_assistant, &digest, peer)?;
+        Ok(Caller::HomeAssistant { digest, peer })
+    }
+
     pub fn mcp_origin(&self, peer: Peer, port: u16, lan: bool) -> bool {
         if peer.local.port() != port {
             return false;
@@ -152,8 +185,23 @@ impl Gateway {
     }
 
     fn permits(&self, caller: &Caller, command: &Control) -> bool {
-        self.grant(caller)
-            .is_some_and(|access| access.grants(command))
+        self.grant(caller).is_some_and(|access| {
+            if let Control::Preset {
+                preset_id,
+                button_id,
+            } = command
+            {
+                if !matches!(caller, Caller::HomeAssistant { .. }) {
+                    return false;
+                }
+                let current = self.preferences.borrow();
+                return current
+                    .catalog
+                    .find_plan(&current.presets, preset_id, button_id)
+                    .is_ok_and(|plan| plan.iter().all(|action| access.grants(action)));
+            }
+            access.grants(command)
+        })
     }
 
     pub async fn control(
@@ -163,6 +211,8 @@ impl Gateway {
         id: String,
         command: Control,
     ) -> Outcome {
+        let preset_revision = matches!(command, Control::Preset { .. })
+            .then(|| self.preferences.borrow().snapshot.revision);
         if !self.permits(&caller, &command) {
             return Outcome::Denied;
         }
@@ -188,7 +238,7 @@ impl Gateway {
             let caller = caller.clone();
             let command = command.clone();
             tokio::spawn(async move {
-                let result = gateway.execute(caller, command).await;
+                let result = gateway.execute(caller, command, preset_revision).await;
                 complete.send_replace(Some((Instant::now(), result)));
             });
         }
@@ -203,11 +253,18 @@ impl Gateway {
         }
     }
 
-    async fn execute(&self, caller: Caller, command: Control) -> Outcome {
+    async fn execute(
+        &self,
+        caller: Caller,
+        command: Control,
+        preset_revision: Option<u64>,
+    ) -> Outcome {
         let guard = self.clone();
         let queued = command.clone();
         let result = dispatch_guarded(command, &self.commands, move || {
             guard.permits(&caller, &queued)
+                && preset_revision
+                    .is_none_or(|revision| guard.preferences.borrow().snapshot.revision == revision)
         })
         .await;
         if matches!(
@@ -305,8 +362,23 @@ impl Gateway {
         json!({
             "type": kind, "protocol": 1, "device_id": self.device.id,
             "name": self.device.name, "mac_address": mac,
+            "model": self.devices.borrow().profile.as_ref().map(|profile| profile.model.as_str()).filter(|model| !model.trim().is_empty()),
         })
     }
+}
+
+fn home_assistant_access(
+    settings: &config::Listener,
+    digest: &str,
+    peer: Peer,
+) -> Result<Permissions, HomeAssistantAuthError> {
+    if !settings.enabled || !settings.read || settings.port != peer.local.port() {
+        return Err(HomeAssistantAuthError::Unavailable);
+    }
+    if digest.is_empty() || !config::equal_digest(&settings.token_digest, digest) {
+        return Err(HomeAssistantAuthError::InvalidCredential);
+    }
+    Ok(settings.permissions())
 }
 
 #[cfg(test)]
@@ -360,6 +432,16 @@ mod tests {
         let (commands, jobs) = mpsc::channel(1);
         let (updates, _changes) = mpsc::channel(1);
         let (invalidate, _invalidations) = mpsc::channel(1);
+        let (_preferences, preferences) = watch::channel(PreferencePublication {
+            snapshot: koba_local_ipc::preferences::project_document(
+                &json!({"schema": 1, "revision": 0, "ui": {}}),
+            )
+            .unwrap(),
+            save_failed: false,
+            presets: Arc::default(),
+            catalog: Arc::default(),
+            active_presets: Arc::default(),
+        });
         let gateway = Gateway::new(Setup {
             build: BuildIdentity {
                 version: "1.2.11".into(),
@@ -373,6 +455,8 @@ mod tests {
             settings: current,
             projected,
             devices,
+            preferences,
+            nfc: None,
             links,
             commands,
             updates,
@@ -393,6 +477,69 @@ mod tests {
 
         scoped.apply(Change::McpLan(false)).unwrap();
         settings.send_replace(Arc::new(scoped));
+        assert!(!authorized());
+        queued.complete.send(Outcome::Denied).unwrap();
+        assert_eq!(
+            timeout(DEADLINE, request).await.unwrap().unwrap(),
+            Outcome::Denied
+        );
+    }
+
+    #[tokio::test]
+    async fn home_assistant_preset_requires_each_grant_and_rejects_a_stale_plan() {
+        use koba_domain::{integrations::DevicePermission, presets::Catalog};
+
+        let (mut scoped, _, mut gateway, settings, mut jobs) = fixture();
+        let catalog = Catalog {
+            performance: true,
+            energy_saver: true,
+            ..Default::default()
+        };
+        let preset = catalog.starter();
+        let choice = Control::Preset {
+            preset_id: preset.id.clone(),
+            button_id: "economy".into(),
+        };
+        let mut publication = gateway.preferences.borrow().clone();
+        publication.catalog = Arc::new(catalog);
+        publication.presets = Arc::new(vec![preset]);
+        let (preferences, current) = watch::channel(publication);
+        gateway.preferences = current;
+
+        let digest = config::token_digest(&config::credential().unwrap()).unwrap();
+        scoped.home_assistant.enabled = true;
+        scoped.home_assistant.token_digest.clone_from(&digest);
+        scoped.home_assistant.device_permissions = Some(Permissions::LEGACY_DEVICES);
+        let caller = Caller::HomeAssistant {
+            digest,
+            peer: Peer {
+                remote: "192.0.2.2:12345".parse().unwrap(),
+                local: format!("192.0.2.1:{}", scoped.home_assistant.port)
+                    .parse()
+                    .unwrap(),
+            },
+        };
+        settings.send_replace(Arc::new(scoped.clone()));
+        assert_eq!(
+            gateway
+                .control(caller.clone(), None, "no-saver".into(), choice.clone())
+                .await,
+            Outcome::Denied
+        );
+        assert!(jobs.try_recv().is_err());
+
+        let mut permissions = scoped.home_assistant.permissions();
+        permissions.set_device(DevicePermission::EnergySaver, true);
+        scoped.home_assistant.device_permissions = Some(permissions.devices);
+        settings.send_replace(Arc::new(scoped));
+        let request =
+            tokio::spawn(
+                async move { gateway.control(caller, None, "preset".into(), choice).await },
+            );
+        let queued = timeout(DEADLINE, jobs.recv()).await.unwrap().unwrap();
+        let authorized = queued.authorized.unwrap();
+        assert!(authorized());
+        preferences.send_modify(|current| current.snapshot.revision += 1);
         assert!(!authorized());
         queued.complete.send(Outcome::Denied).unwrap();
         assert_eq!(

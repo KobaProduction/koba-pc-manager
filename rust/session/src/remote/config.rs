@@ -297,7 +297,11 @@ fn permissions(
         shutdown,
         devices: devices
             .filter(|value| *value <= Permissions::ALL_DEVICES)
-            .unwrap_or(if control { Permissions::ALL_DEVICES } else { 0 }),
+            .unwrap_or(if control {
+                Permissions::LEGACY_DEVICES
+            } else {
+                0
+            }),
     }
 }
 

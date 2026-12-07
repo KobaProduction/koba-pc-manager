@@ -253,7 +253,7 @@ async fn serve(
         None
     };
     let catalog = if installed && let Some(devices) = &devices {
-        let (sender, receiver) = watch::channel(koba_domain::presets::Catalog::default());
+        let (sender, receiver) = watch::channel(remote::projection::PresetContext::default());
         authority.attach_catalog(receiver);
         Some(remote::projection::catalog(
             projected.clone(),
@@ -273,6 +273,8 @@ async fn serve(
                 settings,
                 devices: devices.publisher().subscribe(),
                 projected,
+                preferences: state.clone(),
+                nfc: tag.as_ref().map(nfc::host::Host::presence),
                 invalidate: metadata,
                 commands: controls.sender(),
                 updates,

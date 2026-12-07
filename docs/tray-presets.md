@@ -1,8 +1,7 @@
 # Tray presets
 
-Presets are per-user configuration. Production defaults include an editable Power
-preset with Economy/Performance buttons, assembled by the daemon from qualified
-capabilities and hidden in the tray until the user enables Show in tray.
+Presets are per-user configuration. The daemon assembles an editable starter preset
+from qualified capabilities and displays it in the tray by default.
 Tray visibility controls and the preset builder are expanded directly in Settings
 under Tray settings, within its shared scroll area. They are not a nested settings page.
 Creating one adds exactly two buttons with no actions; at least two remain in each
@@ -44,26 +43,19 @@ extend this catalog through qualified application ports and platform adapters.
 Automatic energy-saver thresholds and always-on administrative policies are outside
 this feature and must not be changed by a manual preset.
 
-The owner's intended scenarios are an economical profile (for example 60 Hz,
-Quiet firmware profile, a selected Windows plan, manual energy saver enabled and
-reduced brightness), a performance profile (highest selected supported refresh
-rate, Performance firmware profile, another Windows plan, energy saver disabled
-and chosen brightness), and an intermediate development profile. These are user
-compositions, not forced defaults, fixed values or guarantees of battery runtime.
-Saved presets, button order and
-previously available actions must survive catalog extensions.
+| Button | Firmware profile | Windows scheme | Energy saver |
+| --- | --- | --- | --- |
+| Minimum | Quiet | Balanced | On |
+| Main | Balanced | Balanced | Off |
+| Maximum | Performance | High performance or the installed Maximum scheme | Off |
 
-The daemon asynchronously discovers the qualified catalog, then creates the editable
-Power default. A persisted initialization marker prevents recreation after deliberate
-deletion. Reset restores the hidden default atomically from the cached catalog; existing refresh
-choices remain intact. There is no Add example button. Initial migration preserves
-existing custom presets and already edited default captions. Upgrading the previous
-English example hides it once and marks only unchanged factory captions for translation.
-Economy uses 60 Hz, energy saver on, Quiet and 50% brightness; Performance uses the highest
-selected supported standard rate (165/120/60 Hz), energy saver off, Performance and
-100% brightness. Unsupported actions are omitted. No Windows power scheme is added.
-Creation never applies actions or changes refresh choices. Ordinary initialization
-never replaces user presets; reset intentionally restores the default preset.
+Each factory action requires a qualified capability. Creation leaves the current
+power settings, refresh rate and brightness alone. Upgrading from the previous
+factory preset adds the new one first and preserves saved presets and captions.
+The tray marks the first button whose actions all match confirmed settings.
+The initialization marker prevents recreation after deliberate deletion. Reset
+restores the new default from the cached catalog. The standalone refresh and
+performance controls can be enabled separately in Tray settings.
 Factory captions retain typed default-title identities and use the application language in
 Manager and tray, including live language changes. English is the source fallback.
 Renaming a preset or changing a button caption clears its default identity; user text

@@ -19,14 +19,14 @@ use serde_json::{Value, json};
 use tokio::time::timeout;
 
 use super::{
-    config,
-    gateway::{Caller, Gateway, Peer},
+    gateway::{Caller, Gateway, HomeAssistantAuthError, Peer},
     projection,
 };
 
 const MAX_FRAME: usize = 64 * 1024;
 const AUTH_DEADLINE: Duration = Duration::from_secs(5);
 const REQUEST_DEADLINE: Duration = Duration::from_secs(10);
+const PRESET_DEADLINE: Duration = Duration::from_secs(45);
 
 pub fn router(gateway: Gateway) -> Router {
     Router::new()
@@ -85,8 +85,12 @@ fn upgrade_connection(
                 let _ = timeout(
                     Duration::from_secs(1),
                     socket.send(Message::Close(Some(CloseFrame {
-                        code: close_code::POLICY,
-                        reason: "Request rejected".into(),
+                        code: if pair {
+                            close_code::POLICY
+                        } else {
+                            close_code::ERROR
+                        },
+                        reason: "Connection interrupted".into(),
                     }))),
                 )
                 .await;
@@ -153,14 +157,13 @@ async fn control_connection(
     if auth.kind != "auth" || auth.protocol != 1 {
         return Err(rejected());
     }
-    let caller = Caller::HomeAssistant {
-        digest: config::token_digest(&auth.token).ok_or_else(rejected)?,
-        peer,
+    let caller = match gateway.authenticate_home_assistant(&auth.token, peer) {
+        Ok(caller) => caller,
+        Err(HomeAssistantAuthError::InvalidCredential) => {
+            return send(socket, json!({"type": "auth_error", "status": "denied"})).await;
+        }
+        Err(HomeAssistantAuthError::Unavailable) => return Err(rejected()),
     };
-    if !gateway.grant(&caller).is_some_and(|access| access.read) {
-        send(socket, json!({"type": "auth_error", "status": "denied"})).await?;
-        return Err(rejected());
-    }
     send(socket, gateway.identity("auth_ok", peer)).await?;
     let Request::Subscribe { id } = timeout(AUTH_DEADLINE, read::<Request>(socket)).await?? else {
         return Err(rejected());
@@ -178,6 +181,7 @@ struct Stream<'a> {
     caller: Caller,
     port: u16,
     revision: u64,
+    last_frame: Option<Value>,
     period: Instant,
     requests: u8,
 }
@@ -189,6 +193,7 @@ impl<'a> Stream<'a> {
             caller,
             port,
             revision: 0,
+            last_frame: None,
             period: Instant::now(),
             requests: 0,
         }
@@ -203,7 +208,12 @@ impl<'a> Stream<'a> {
             .grant(&self.caller)
             .filter(|grant| grant.read)
             .ok_or_else(rejected)?;
-        let mut frame = self.gateway.view(access);
+        let mut frame = self.gateway.home_assistant_view(access);
+        frame["revision"] = Value::Null;
+        if initial.is_none() && self.last_frame.as_ref() == Some(&frame) {
+            return Ok(());
+        }
+        self.last_frame = Some(frame.clone());
         frame["revision"] = json!(self.revision);
         if let Some(id) = initial {
             frame["id"] = json!(id);
@@ -216,6 +226,8 @@ impl<'a> Stream<'a> {
         let mut settings = self.gateway.settings.clone();
         let mut devices = self.gateway.devices.clone();
         let mut metrics = self.gateway.projected.clone();
+        let mut preferences = self.gateway.preferences.clone();
+        let mut nfc = self.gateway.nfc.clone();
         loop {
             tokio::select! {
                 event = read::<Request>(socket) => self.receive(socket, event?).await?,
@@ -228,6 +240,19 @@ impl<'a> Stream<'a> {
                     self.publish(socket, None).await?;
                 },
                 update = metrics.changed() => {
+                    update.map_err(io::Error::other)?;
+                    self.publish(socket, None).await?;
+                },
+                update = preferences.changed() => {
+                    update.map_err(io::Error::other)?;
+                    self.publish(socket, None).await?;
+                },
+                update = async {
+                    match &mut nfc {
+                        Some(presence) => presence.changed().await,
+                        None => std::future::pending().await,
+                    }
+                } => {
                     update.map_err(io::Error::other)?;
                     self.publish(socket, None).await?;
                 },
@@ -250,9 +275,17 @@ impl<'a> Stream<'a> {
             }
             Request::Subscribe { id } if valid_id(&id) => self.publish(socket, Some(id)).await,
             Request::Command { id, command } if valid_id(&id) => {
-                let result = match projection::command(&command.action, &command.parameters) {
+                let deadline = if command.action == "preset.apply" {
+                    PRESET_DEADLINE
+                } else {
+                    REQUEST_DEADLINE
+                };
+                let result = match projection::home_assistant_command(
+                    &command.action,
+                    &command.parameters,
+                ) {
                     Some(command) => timeout(
-                        REQUEST_DEADLINE,
+                        deadline,
                         self.gateway
                             .control(self.caller.clone(), None, id.clone(), command),
                     )

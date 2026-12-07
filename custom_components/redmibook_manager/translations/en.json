@@ -82,6 +82,22 @@
       },
       "power_scheme": {
         "name": "Power scheme"
+      },
+      "charge_limit": {
+        "name": "Charge limit"
+      },
+      "preset": {
+        "name": "Preset",
+        "state": {
+          "economy": "Minimum",
+          "balanced": "Main",
+          "performance": "Maximum"
+        }
+      }
+    },
+    "switch": {
+      "energy_saver": {
+        "name": "Energy saver"
       }
     },
     "sensor": {
@@ -89,7 +105,7 @@
         "name": "CPU usage"
       },
       "memory_percent": {
-        "name": "Memory usage"
+        "name": "Memory"
       },
       "memory_total_bytes": {
         "name": "Total physical memory"
@@ -101,7 +117,10 @@
         "name": "Battery"
       },
       "battery_power_watts": {
-        "name": "Battery power (discharge positive)"
+        "name": "Charge / discharge"
+      },
+      "battery_wear_percent": {
+        "name": "Battery wear"
       }
     },
     "binary_sensor": {
@@ -110,6 +129,9 @@
       },
       "battery_charging": {
         "name": "Battery charging"
+      },
+      "nfc_field": {
+        "name": "Device near NFC"
       }
     }
   },

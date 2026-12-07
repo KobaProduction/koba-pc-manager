@@ -1,6 +1,6 @@
 //! Local transport for the session-owned preference authority.
 
-use std::{io, sync::Arc};
+use std::{collections::BTreeMap, io, sync::Arc};
 
 use koba_domain::{
     BuildIdentity,
@@ -27,6 +27,7 @@ pub struct PreferencePublication {
     pub save_failed: bool,
     pub presets: Arc<Vec<Preset>>,
     pub catalog: Arc<Catalog>,
+    pub active_presets: Arc<BTreeMap<String, String>>,
 }
 
 pub struct PreferenceMutation {
@@ -164,6 +165,7 @@ impl Peer {
                 "trayPresets": crate::presets::encode(&state.presets)?,
             },
             "presetCatalog": CatalogDto((*state.catalog).clone()),
+            "activePresets": state.active_presets.as_ref(),
         });
         bounded(send(writer, reply)).await?;
         if state.save_failed {

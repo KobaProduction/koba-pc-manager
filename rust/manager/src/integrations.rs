@@ -970,6 +970,25 @@ fn permission_fields(ui: &mut Ui, locale: Locale, edit: &mut PermissionEdit) {
             edit.values.set_device(permission, on);
         }
     }
+    if edit.connection.is_none() {
+        for (permission, en, ru) in [
+            (
+                DevicePermission::ChargeLimit,
+                "Change charge limit",
+                "Менять порог заряда",
+            ),
+            (
+                DevicePermission::EnergySaver,
+                "Change energy saver",
+                "Управлять энергосбережением",
+            ),
+        ] {
+            let mut on = edit.values.device(permission);
+            if ui.checkbox(&mut on, locale.text(en, ru)).changed() {
+                edit.values.set_device(permission, on);
+            }
+        }
+    }
     ui.checkbox(
         &mut edit.values.lock,
         locale.text("Lock the PC", "Блокировать компьютер"),

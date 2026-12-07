@@ -2,9 +2,7 @@ pub mod desktop;
 
 use std::{io, path::PathBuf, time::Duration};
 
-use koba_domain::{
-    BuildIdentity, DeviceSnapshot, Observation, controls::Outcome, presets::Catalog,
-};
+use koba_domain::{BuildIdentity, DeviceSnapshot, Observation, controls::Outcome};
 use koba_local_ipc::{
     controls::{ControlJob, ControlServer},
     device_server::{DeviceServer, RefreshRequest},
@@ -55,7 +53,7 @@ struct Resident {
     remote: remote::Host,
     nfc: nfc::host::Host,
     metrics: watch::Sender<remote::projection::Projection>,
-    catalog: watch::Sender<Catalog>,
+    catalog: watch::Sender<remote::projection::PresetContext>,
     projected: watch::Receiver<remote::projection::Projection>,
     invalidations: mpsc::Receiver<()>,
     update_program: PathBuf,
@@ -65,7 +63,7 @@ struct Resident {
 impl Resident {
     fn bind(runtime: &InstalledRuntime, store: Store) -> io::Result<Self> {
         let (mut authority, state, requests) = Authority::new(store);
-        let (catalog, selections) = watch::channel(Catalog::default());
+        let (catalog, selections) = watch::channel(remote::projection::PresetContext::default());
         authority.attach_catalog(selections);
         let (integrations, updates) = authority.attach_integrations();
         let (metrics, projected) = watch::channel(remote::projection::Projection::default());
@@ -81,6 +79,7 @@ impl Resident {
         sampling.preferences(state.clone());
         let update_preferences = state.clone();
         let control = ControlServer::bind(endpoint, identity.clone(), commands.clone())?;
+        let nfc = nfc::host::Host::bind(endpoint, identity.clone())?;
         let remote = remote::Host::bind(remote::Binding {
             endpoint: endpoint.clone(),
             directory: runtime.settings_directory.clone(),
@@ -88,6 +87,8 @@ impl Resident {
             settings: integrations,
             devices: device_view,
             projected: projected.clone(),
+            preferences: state.clone(),
+            nfc: Some(nfc.presence()),
             invalidate: invalidate.clone(),
             commands,
             updates,
@@ -115,7 +116,7 @@ impl Resident {
                 invalidate,
             },
             remote,
-            nfc: nfc::host::Host::bind(endpoint, identity.clone())?,
+            nfc,
             metrics,
             catalog,
             projected,

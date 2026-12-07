@@ -11,13 +11,56 @@ from .entity import RemoteEntity, add_supported
 from .runtime import RedmiBookEntry, Runtime
 
 PARALLEL_UPDATES = 0
+BATTERY_POWER_DISPLAY_PRECISION = 1
+
 SENSORS = (
-    ("cpu_percent", PERCENTAGE, None, "mdi:cpu-64-bit"),
-    ("memory_used_bytes", UnitOfInformation.BYTES, SensorDeviceClass.DATA_SIZE, "mdi:memory"),
-    ("memory_total_bytes", UnitOfInformation.BYTES, SensorDeviceClass.DATA_SIZE, "mdi:memory"),
-    ("memory_percent", PERCENTAGE, None, "mdi:memory"),
-    ("battery_percent", PERCENTAGE, SensorDeviceClass.BATTERY, None),
-    ("battery_power_watts", UnitOfPower.WATT, SensorDeviceClass.POWER, None),
+    SensorEntityDescription(
+        key="cpu_percent",
+        native_unit_of_measurement=PERCENTAGE,
+        suggested_display_precision=1,
+        icon="mdi:cpu-64-bit",
+    ),
+    SensorEntityDescription(
+        key="memory_used_bytes",
+        native_unit_of_measurement=UnitOfInformation.BYTES,
+        suggested_unit_of_measurement=UnitOfInformation.GIGABYTES,
+        suggested_display_precision=3,
+        device_class=SensorDeviceClass.DATA_SIZE,
+        entity_registry_visible_default=False,
+        icon="mdi:memory",
+    ),
+    SensorEntityDescription(
+        key="memory_total_bytes",
+        native_unit_of_measurement=UnitOfInformation.BYTES,
+        suggested_unit_of_measurement=UnitOfInformation.GIGABYTES,
+        suggested_display_precision=3,
+        device_class=SensorDeviceClass.DATA_SIZE,
+        entity_registry_visible_default=False,
+        icon="mdi:memory",
+    ),
+    SensorEntityDescription(
+        key="memory_percent",
+        native_unit_of_measurement=PERCENTAGE,
+        suggested_display_precision=1,
+        icon="mdi:memory",
+    ),
+    SensorEntityDescription(
+        key="battery_percent",
+        native_unit_of_measurement=PERCENTAGE,
+        device_class=SensorDeviceClass.BATTERY,
+    ),
+    SensorEntityDescription(
+        key="battery_power_watts",
+        native_unit_of_measurement=UnitOfPower.WATT,
+        suggested_display_precision=BATTERY_POWER_DISPLAY_PRECISION,
+        device_class=SensorDeviceClass.POWER,
+    ),
+    SensorEntityDescription(
+        key="battery_wear_percent",
+        native_unit_of_measurement=PERCENTAGE,
+        suggested_display_precision=1,
+        icon="mdi:battery-heart-variant",
+    ),
 )
 
 
@@ -27,26 +70,18 @@ async def async_setup_entry(
     add_supported(
         entry,
         async_add_entities,
-        lambda: (LaptopSensor(entry.runtime_data, *fields) for fields in SENSORS),
+        lambda: (LaptopSensor(entry.runtime_data, description) for description in SENSORS),
     )
 
 
 class LaptopSensor(RemoteEntity, SensorEntity):
     """Expose sensor data with their actual units and sign."""
 
-    def __init__(
-        self, runtime: Runtime, key: str, unit: str,
-        device_class: SensorDeviceClass | None, icon: str | None,
-    ) -> None:
-        super().__init__(runtime, key)
-        self.entity_description = SensorEntityDescription(
-            key=key,
-            translation_key=key,
-            native_unit_of_measurement=unit,
-            device_class=device_class,
-            icon=icon,
-            state_class=SensorStateClass.MEASUREMENT,
-        )
+    _attr_state_class = SensorStateClass.MEASUREMENT
+
+    def __init__(self, runtime: Runtime, description: SensorEntityDescription) -> None:
+        super().__init__(runtime, description.key)
+        self.entity_description = description
 
     @property
     def supported(self) -> bool:
@@ -60,9 +95,15 @@ class LaptopSensor(RemoteEntity, SensorEntity):
             used = self.observed("memory_used_bytes")
             total = self.observed("memory_total_bytes")
             if type(used) is int and type(total) is int and 0 <= used <= total and total > 0:
-                return round(100 * used / total, 1)
+                return 100 * used / total
             return None
         value = self.observed(self.key)
         if type(value) is int or (type(value) is float and isfinite(value)):
+            if self.key == "battery_power_watts":
+                # Normalize readings that Home Assistant would display as zero.
+                if round(value, BATTERY_POWER_DISPLAY_PRECISION) == 0:
+                    return 0
+                # The wire protocol uses positive discharge. Display positive charging.
+                return -value
             return value
         return None

@@ -95,6 +95,14 @@ pub struct BatteryTelemetry {
     pub rate_w: Option<f64>,
 }
 
+impl BatteryTelemetry {
+    pub fn wear_percent(&self) -> Option<f64> {
+        let (full, design) = self.full_wh.zip(self.design_wh)?;
+        (full.is_finite() && full > 0.0 && design.is_finite() && design > 0.0)
+            .then(|| ((1.0 - full / design) * 100.0).clamp(0.0, 100.0))
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct DeviceSnapshot {
     pub revision: u64,

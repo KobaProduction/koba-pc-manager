@@ -185,13 +185,6 @@ impl eframe::App for Dashboard {
                             if let (Some(controls), Some(settings)) =
                                 (&mut self.controls, preferences)
                             {
-                                controls.show_dashboard(
-                                    ui,
-                                    locale,
-                                    snapshot,
-                                    *health == RuntimeHealth::Ready,
-                                    settings,
-                                );
                                 if let Some(view) = &view {
                                     crate::presets::dashboard(
                                         ui,
@@ -201,6 +194,13 @@ impl eframe::App for Dashboard {
                                         *health == RuntimeHealth::Ready,
                                     );
                                 }
+                                controls.show_dashboard(
+                                    ui,
+                                    locale,
+                                    snapshot,
+                                    *health == RuntimeHealth::Ready,
+                                    settings,
+                                );
                             }
                             if *health != RuntimeHealth::Ready {
                                 ui.label(connection_label(locale, state.as_ref()));

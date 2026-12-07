@@ -26,9 +26,13 @@ not stop local hotkeys, machine policies, OSD or other clients.
 | Shutdown | Request normal system shutdown, without forcing applications closed | Separately authorized button |
 | Firmware performance profile | Select only qualified Quiet/Balanced/Performance values and read back | Select |
 | OS power scheme | Enumerate current native schemes, select stable native ID and read back | A separate select |
+| Charge limit | Read the machine policy and request a confirmed 80% or 100% limit | Select |
+| Manual energy saver | Read and change the qualified OS override | Switch |
+| Saved power presets | Resolve saved actions, check each grant and run the existing ordered plan | Select |
 | CPU usage | Aggregate utilization over a defined sample interval, percent | Sensor |
 | Memory usage | Physical used/total bytes and utilization percent | Sensors |
-| Battery | Charge percent, charging/discharging/idle state, AC connection, supported capacity/energy values | Sensors and binary sensor |
+| Battery | Charge percent, charging/discharging/idle state, AC connection and estimated wear from available capacities | Sensors and binary sensor |
+| NFC | Read the embedded tag's observed RF field | Binary sensor |
 | Power | Observed battery charge/discharge rate in W; other native power measurements only where supported | Separate sensors with explicit meaning |
 
 Lock means the equivalent of Windows+L; it does not sign out the user. Unlocking,
@@ -39,8 +43,9 @@ is manufactured from a translated caption. Media transport uses native media
 session APIs; it must not depend on keyboard focus or simulate a user's shortcut.
 
 Battery power measures energy flow across the battery. Preserve the native sign
-and source in the shared observation and label the Home Assistant sensor with
-its discharge-positive convention.
+and source in the shared observation. The v1 wire protocol reports discharge as
+positive. The Home Assistant charge/discharge sensor displays charging as
+positive, discharging as negative, and idle as zero.
 Unknown native power must remain unknown, not zero or an estimate from CPU load.
 An initial CPU sample has no valid delta and remains unknown until a second sample.
 Home Assistant Recorder may own history; this feature does not add a second local
@@ -98,6 +103,16 @@ replay of old commands or popups. Native events drive updates. One bounded backg
 reconciliation every ten seconds recovers missed events; CPU utilization is sampled
 at that cadence because it requires timed deltas. Do not add page-specific polling
 or make telemetry acquisition toggle command busy state.
+
+Home Assistant protocol v1 reads a field only if
+`data._observations[field].available` is true. Emit an entry for each measurement
+and control readback in `data`. Zero and false are available values, and missing
+measurements remain null with `available: false`.
+
+Home Assistant can apply a saved preset only when the laptop supports every action
+and the connection grants each one. The selected preset uses confirmed readback.
+The NFC sensor follows the field signal from the existing event-driven tag host.
+The authenticated identity includes the hardware model when the OS reports it.
 
 ## Authorization and configuration
 
@@ -172,9 +187,11 @@ local IPC. The copied code includes the fingerprint and a secret valid for five
 minutes. Leaving the page, minimizing Manager, disabling the integration or
 losing the local preference connection invalidates the pending code and withdraws
 discovery. The session rejects pairing while that page is closed. Successful
-pairing consumes the code and replaces the previous persistent access token.
+pairing consumes the code and writes the replacement credential before replying.
 The installed Home Assistant integration keeps its access token for normal
-reconnection without opening Manager. An installed legacy credential also works.
+reconnection without opening Manager. Transport failures retry the saved token.
+Reauthentication follows an explicit credential rejection or a changed pinned
+certificate. An installed legacy credential also works.
 If the laptop firewall blocks incoming connections, allow the configured TCP port
 from the Home Assistant host on the trusted network.
 
