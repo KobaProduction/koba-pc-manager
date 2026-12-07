@@ -3,7 +3,7 @@ use std::{
     ptr,
 };
 
-use koba_domain::controls::{Outcome, Playback};
+use koba_domain::controls::Outcome;
 use windows_sys::Win32::{
     Foundation::{
         ERROR_ACCESS_DENIED, ERROR_NO_TOKEN, ERROR_PRIVILEGE_NOT_HELD, ERROR_SUCCESS,
@@ -19,56 +19,11 @@ use windows_sys::Win32::{
             EWX_POWEROFF, ExitWindowsEx, LockWorkStation, SHTDN_REASON_FLAG_PLANNED,
             SHTDN_REASON_MAJOR_APPLICATION, SHTDN_REASON_MINOR_OTHER,
         },
-        SystemServices::{
-            APPCOMMAND_MEDIA_NEXTTRACK, APPCOMMAND_MEDIA_PAUSE, APPCOMMAND_MEDIA_PLAY,
-            APPCOMMAND_MEDIA_PLAY_PAUSE, APPCOMMAND_MEDIA_PREVIOUSTRACK,
-        },
         Threading::{
             GetCurrentProcess, GetCurrentThread, OpenProcessToken, OpenThreadToken, SetThreadToken,
         },
     },
-    UI::WindowsAndMessaging::{
-        GetShellWindow, SMTO_ABORTIFHUNG, SMTO_BLOCK, SendMessageTimeoutW, WM_APPCOMMAND,
-    },
 };
-
-#[allow(unsafe_code)]
-pub fn media(command: Playback) -> Outcome {
-    let command = match command {
-        Playback::Play => APPCOMMAND_MEDIA_PLAY,
-        Playback::Pause => APPCOMMAND_MEDIA_PAUSE,
-        Playback::PlayPause => APPCOMMAND_MEDIA_PLAY_PAUSE,
-        Playback::Next => APPCOMMAND_MEDIA_NEXTTRACK,
-        Playback::Previous => APPCOMMAND_MEDIA_PREVIOUSTRACK,
-    };
-    // Send an explicit app command to the shell with a worker-side deadline.
-    unsafe {
-        let shell = GetShellWindow();
-        if shell.is_null() {
-            return Outcome::Unavailable;
-        }
-        let mut handled = 0;
-        SetLastError(ERROR_SUCCESS);
-        let sent = SendMessageTimeoutW(
-            shell,
-            WM_APPCOMMAND,
-            shell as usize,
-            (command << 16) as isize,
-            SMTO_ABORTIFHUNG | SMTO_BLOCK,
-            1_000,
-            &mut handled,
-        );
-        if sent != 0 {
-            if handled != 0 {
-                Outcome::Accepted
-            } else {
-                Outcome::Unavailable
-            }
-        } else {
-            native_failure()
-        }
-    }
-}
 
 #[allow(unsafe_code)]
 pub fn lock() -> Outcome {

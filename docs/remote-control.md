@@ -21,7 +21,7 @@ not stop local hotkeys, machine policies, OSD or other clients.
 | --- | --- | --- |
 | Internal-panel brightness | Set a bounded percentage; read actual brightness | Number, percent |
 | Default playback endpoint volume | Set a bounded percentage and explicit mute; read endpoint state | Media player volume/mute |
-| Media transport | Explicit play, pause, next and previous for the current controllable media session | Native media player; title only when observed |
+| Media transport | Explicit play, pause, next and previous for the current controllable media session | Native media player with controls qualified by the current session |
 | Session lock | Request locking the owning interactive user session | Button |
 | Shutdown | Request normal system shutdown, without forcing applications closed | Separately authorized button |
 | Firmware performance profile | Select only qualified Quiet/Balanced/Performance values and read back | Select |
@@ -41,6 +41,9 @@ raw firmware commands and forced shutdown are outside this interface.
 Firmware profiles and OS power schemes remain different controls. No scheme ID
 is manufactured from a translated caption. Media transport uses native media
 session APIs; it must not depend on keyboard focus or simulate a user's shortcut.
+On Windows, the resident session follows the active Windows media session and
+its playback changes. Home Assistant shows track controls when that player
+supports them. Playback state and system volume are observed independently.
 
 Battery power measures energy flow across the battery. Preserve the native sign
 and source in the shared observation. The v1 wire protocol reports discharge as

@@ -15,7 +15,7 @@ use tokio::sync::{mpsc, watch};
 use crate::{
     audio, brightness, display, energy_saver,
     feedback::{Feedback, PresetNotice},
-    power_schemes, system_actions,
+    media, power_schemes, system_actions,
 };
 
 pub struct Host {
@@ -260,10 +260,13 @@ fn allowed(check: Option<&(dyn Fn() -> bool + Send + Sync)>) -> bool {
 
 async fn run_native(command: Control, authorization: Option<Authorization>) -> Outcome {
     tokio::task::spawn_blocking(move || {
-        if allowed(authorization.as_deref()) {
-            native(command)
-        } else {
-            Outcome::Denied
+        let authorized = || allowed(authorization.as_deref());
+        if !authorized() {
+            return Outcome::Denied;
+        }
+        match command {
+            Control::Media(command) => media::control(command, authorized),
+            _ => native(command),
         }
     })
     .await
@@ -276,12 +279,13 @@ fn native(command: Control) -> Outcome {
         Control::Brightness(value) => brightness::set(value),
         Control::Volume(value) => audio::set_volume(value),
         Control::PlaybackMuted(muted) => audio::set_playback_muted(muted),
-        Control::Media(command) => system_actions::media(command),
         Control::PowerScheme(scheme) => power_schemes::select(&scheme),
         Control::EnergySaver(enabled) => energy_saver::set(enabled),
         Control::Lock => system_actions::lock(),
         Control::Shutdown => system_actions::shutdown(),
-        Control::Firmware(_) | Control::Preset { .. } | Control::PreviewOsd => Outcome::Invalid,
+        Control::Firmware(_) | Control::Media(_) | Control::Preset { .. } | Control::PreviewOsd => {
+            Outcome::Invalid
+        }
     }
 }
 

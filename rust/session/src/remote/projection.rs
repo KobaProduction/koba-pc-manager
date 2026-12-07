@@ -15,9 +15,9 @@ use tokio::{
 
 #[cfg(target_os = "linux")]
 use crate::linux::desktop;
-use crate::telemetry;
 #[cfg(windows)]
 use crate::{audio, brightness, energy_saver, power_schemes};
+use crate::{media, telemetry};
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Projection {
@@ -27,8 +27,7 @@ pub struct Projection {
     scheme: Option<String>,
     schemes: Vec<(String, String)>,
     saver_control: bool,
-    media: bool,
-    playback: Option<&'static str>,
+    media: media::Snapshot,
     lock: bool,
     shutdown: bool,
     system: telemetry::Snapshot,
@@ -66,13 +65,44 @@ pub async fn sample(
     let mut system = telemetry::SystemTelemetry::default();
     let mut tick = interval(Duration::from_secs(10));
     tick.set_missed_tick_behavior(MissedTickBehavior::Skip);
+    #[cfg(windows)]
+    let (mut media, mut changes) = media::Observer::new();
+    #[cfg(target_os = "linux")]
+    let mut changes = std::future::pending::<()>();
     loop {
-        tokio::select! {
-            _ = tick.tick() => {}
-            Some(()) = invalidate.recv() => {}
-        }
-        let (worker, mut observed) = observe(system).await?;
+        #[cfg(windows)]
+        let media_changed = changes.recv();
+        #[cfg(target_os = "linux")]
+        let media_changed = &mut changes;
+        let refresh_system = tokio::select! {
+            _ = tick.tick() => true,
+            Some(()) = invalidate.recv() => true,
+            _ = media_changed => false,
+        };
+        let metrics = async {
+            if refresh_system {
+                observe(system).await
+            } else {
+                Ok((system, state.borrow().clone()))
+            }
+        };
+        #[cfg(windows)]
+        let metrics = async {
+            let (metrics, playback) = tokio::join!(metrics, media.reconcile());
+            let (worker, snapshot) = playback?;
+            let (system, mut observed) = metrics?;
+            observed.media = snapshot;
+            Ok::<_, io::Error>((system, observed, worker))
+        };
+        #[cfg(windows)]
+        let (worker, mut observed, observer) = metrics.await?;
+        #[cfg(target_os = "linux")]
+        let (worker, mut observed) = metrics.await?;
         system = worker;
+        #[cfg(windows)]
+        {
+            media = observer;
+        }
         state.send_if_modified(|previous| {
             observed.revision = previous.revision;
             if observed == *previous {
@@ -105,7 +135,6 @@ async fn observe(
             brightness: brightness::observe().ok().map(Percent::get),
             saver_control: saver.as_ref().is_some_and(|value| value.controllable),
             system: system.sample(),
-            media: true,
             lock: true,
             shutdown: true,
             ..Default::default()
@@ -130,8 +159,13 @@ async fn observe(
         system,
         Projection {
             output: observed.volume,
-            playback: observed.playback,
-            media: observed.playback.is_some(),
+            media: media::Snapshot {
+                playback: observed.playback,
+                play: observed.playback.is_some(),
+                pause: observed.playback.is_some(),
+                next: observed.playback.is_some(),
+                previous: observed.playback.is_some(),
+            },
             lock: observed.lock,
             shutdown: observed.shutdown,
             system: sample,
@@ -218,15 +252,16 @@ pub fn state(
         "ac_online",
         "battery_charging",
     ];
+    let playback_allowed = access.device(DevicePermission::Playback);
     let capabilities = json!({
         "status": "confirmed",
         "brightness": observed.brightness.is_some() && access.device(DevicePermission::Brightness),
         "volume": observed.output.is_some() && access.device(DevicePermission::Volume),
         "mute": observed.output.is_some() && access.device(DevicePermission::Volume),
-        "media_play": observed.media && access.device(DevicePermission::Playback),
-        "media_pause": observed.media && access.device(DevicePermission::Playback),
-        "media_next": observed.media && access.device(DevicePermission::Playback),
-        "media_previous": observed.media && access.device(DevicePermission::Playback),
+        "media_play": observed.media.play && playback_allowed,
+        "media_pause": observed.media.pause && playback_allowed,
+        "media_next": observed.media.next && playback_allowed,
+        "media_previous": observed.media.previous && playback_allowed,
         "lock": observed.lock && access.lock, "shutdown": observed.shutdown && access.shutdown,
         "firmware_profile": profile.is_some() && access.device(DevicePermission::Performance),
         "power_scheme": observed.scheme.is_some() && access.device(DevicePermission::PowerScheme),
@@ -239,7 +274,7 @@ pub fn state(
         "brightness": observed.brightness,
         "volume": observed.output.map(|pair| pair.0),
         "muted": observed.output.map(|pair| pair.1),
-        "playback": observed.playback,
+        "playback": observed.media.playback,
         "firmware_profile": profile,
         "power_scheme": observed.scheme,
         "cpu_percent": observed.system.cpu_percent,
@@ -452,6 +487,36 @@ mod tests {
             energy_saver: Observation::Unavailable,
             vendor_input: Default::default(),
         }
+    }
+
+    #[test]
+    fn media_frame_exposes_only_native_controls_with_playback_permission() {
+        let device = observed_device();
+        let laptop = Projection {
+            output: Some((30, false)),
+            media: media::Snapshot {
+                playback: Some("paused"),
+                play: true,
+                previous: true,
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let mut permissions = Permissions::DEFAULT_CONNECTION;
+        let frame = state("test", &laptop, &device, permissions);
+        assert_eq!(frame["data"]["playback"], "paused");
+        let caps = &frame["capabilities"];
+        assert_eq!(caps["media_play"], true);
+        assert_eq!(caps["media_pause"], false);
+        assert_eq!(caps["media_next"], false);
+        assert_eq!(caps["media_previous"], true);
+
+        permissions.set_device(DevicePermission::Playback, false);
+        let frame = state("test", &laptop, &device, permissions);
+        let caps = &frame["capabilities"];
+        assert_eq!(caps["media_play"], false);
+        assert_eq!(caps["media_previous"], false);
+        assert_eq!(caps["volume"], true);
     }
 
     #[test]

@@ -22,6 +22,8 @@ mod feedback;
 mod lifecycle;
 #[cfg(target_os = "linux")]
 mod linux;
+#[cfg(any(windows, target_os = "linux"))]
+mod media;
 #[cfg(windows)]
 mod native_com;
 #[cfg(windows)]
