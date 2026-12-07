@@ -101,6 +101,19 @@ pub fn valid_scheme(value: &str) -> bool {
     value.len() == 38 && value.starts_with('{') && value.ends_with('}')
 }
 
+pub fn find_button<'a>(
+    presets: &'a [Preset],
+    preset_id: &str,
+    button_id: &str,
+) -> Option<&'a Button> {
+    presets
+        .iter()
+        .find(|preset| preset.id == preset_id)?
+        .buttons
+        .iter()
+        .find(|button| button.id == button_id)
+}
+
 pub fn valid(presets: &[Preset]) -> bool {
     if presets.len() > 16 {
         return false;
@@ -223,11 +236,7 @@ impl Catalog {
         preset_id: &str,
         button_id: &str,
     ) -> Result<Vec<Control>, Outcome> {
-        let button = presets
-            .iter()
-            .find(|preset| preset.id == preset_id)
-            .and_then(|preset| preset.buttons.iter().find(|button| button.id == button_id))
-            .ok_or(Outcome::Invalid)?;
+        let button = find_button(presets, preset_id, button_id).ok_or(Outcome::Invalid)?;
         self.plan(button).ok_or(Outcome::Unsupported)
     }
 

@@ -139,6 +139,7 @@ fn serve_installed() -> io::Result<()> {
                         koba_domain::controls::Outcome::Unknown
                     }
                 });
+            let firmware_slot = server.firmware_slot();
             report(&handle, ServiceState::Running, 0)?;
             tokio::select! {
                 result = server.run(smb::read, move || {
@@ -153,7 +154,7 @@ fn serve_installed() -> io::Result<()> {
                         }
                     }
                 }) => result,
-                result = maintain_charge(authority) => result,
+                result = maintain_charge(authority, firmware_slot) => result,
                 signal = stop.wait_for(|requested| *requested) => {
                     signal.map_err(io::Error::other)?;
                     report(&handle, ServiceState::StopPending, 0)
@@ -173,13 +174,18 @@ fn serve_installed() -> io::Result<()> {
 
 async fn maintain_charge(
     authority: Arc<Mutex<policy::Authority<NativeFirmware, Battery>>>,
+    firmware_slot: Arc<tokio::sync::Mutex<()>>,
 ) -> io::Result<()> {
     let mut timer = tokio::time::interval(Duration::from_secs(10));
     timer.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
     loop {
         timer.tick().await;
+        let Ok(slot) = firmware_slot.clone().try_lock_owned() else {
+            continue;
+        };
         let worker = authority.clone();
         tokio::task::spawn_blocking(move || {
+            let _slot = slot;
             if let Ok(mut authority) = worker.try_lock() {
                 authority.maintain(true);
             }

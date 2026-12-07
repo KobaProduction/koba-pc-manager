@@ -14,6 +14,9 @@ use crate::{
     presentation::{Locale, dialog},
 };
 
+#[path = "../../../assets/preset_captions.rs"]
+mod preset_captions;
+
 #[derive(Default)]
 pub struct Editor {
     draft: Option<Draft>,
@@ -888,16 +891,8 @@ fn id() -> Option<String> {
 }
 
 fn title(locale: Locale, text: &str, identity: u8, primary: bool) -> &str {
-    match (primary, identity) {
-        (true, 1) => locale.text("Preset", "Пресет"),
-        (true, 2) => locale.text("Minimum", "Минимальный"),
-        (true, 3) => locale.text("Maximum", "Максимальный"),
-        (true, 4) => locale.text("Main", "Основной"),
-        (false, 1) => locale.text("Power", "Питание"),
-        (false, 2) => locale.text("Economy", "Экономия"),
-        (false, 3) => locale.text("Performance", "Производительность"),
-        _ => text,
-    }
+    preset_captions::default_caption(primary, identity)
+        .map_or(text, |(english, russian)| locale.text(english, russian))
 }
 
 #[cfg(any(windows, target_os = "linux"))]

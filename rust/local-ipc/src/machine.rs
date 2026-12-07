@@ -34,7 +34,7 @@ use windows_sys::Win32::{
 };
 
 use crate::{
-    REFRESH_DEADLINE, bounded,
+    REFRESH_DEADLINE, START_DEADLINE, bounded,
     controls::{Reply, Request, WireControl, command_frame, reply_frame},
     next_frame,
     windows_pipe::{UserPipeListener, connect_when_available},
@@ -226,6 +226,7 @@ pub struct MachineServer {
     listener: UserPipeListener,
     identity: Arc<BuildIdentity>,
     mutate: Option<Mutation>,
+    firmware_slot: Arc<Mutex<()>>,
 }
 
 type Mutation = Arc<dyn Fn(FirmwareCommand) -> Outcome + Send + Sync>;
@@ -237,6 +238,7 @@ impl MachineServer {
             listener: UserPipeListener::bind_machine_diagnostics(SERVICE_PIPE)?,
             identity: Arc::new(identity),
             mutate: None,
+            firmware_slot: Arc::new(Mutex::new(())),
         })
     }
 
@@ -247,6 +249,7 @@ impl MachineServer {
             listener: UserPipeListener::bind(&development_endpoint(pid))?,
             identity: Arc::new(identity),
             mutate: None,
+            firmware_slot: Arc::new(Mutex::new(())),
         })
     }
 
@@ -256,6 +259,10 @@ impl MachineServer {
     ) -> Self {
         self.mutate = Some(Arc::new(mutate));
         self
+    }
+
+    pub fn firmware_slot(&self) -> Arc<Mutex<()>> {
+        self.firmware_slot.clone()
     }
 
     pub async fn run(
@@ -268,7 +275,7 @@ impl MachineServer {
             profile,
             firmware: Arc::new(firmware),
             mutate: self.mutate,
-            firmware_slot: Arc::new(Mutex::new(())),
+            firmware_slot: self.firmware_slot,
         });
         self.listener
             .serve(8, move |pipe| handle(pipe, identity.clone(), reads.clone()))
@@ -323,9 +330,13 @@ impl MachineReads {
         if !active_console(pipe) {
             return Outcome::Denied;
         }
-        let Ok(slot) = self.firmware_slot.clone().try_lock_owned() else {
+        let Ok(slot) = timeout(START_DEADLINE, self.firmware_slot.clone().lock_owned()).await
+        else {
             return Outcome::Busy;
         };
+        if !active_console(pipe) {
+            return Outcome::Denied;
+        }
         let task = tokio::task::spawn_blocking(move || {
             let _slot = slot;
             mutate(command)

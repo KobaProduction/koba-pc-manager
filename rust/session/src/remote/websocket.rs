@@ -13,10 +13,10 @@ use axum::{
     response::{IntoResponse, Response},
     routing::get,
 };
-use koba_domain::controls::Outcome;
+use koba_domain::controls::{Control, Outcome};
 use serde::Deserialize;
 use serde_json::{Value, json};
-use tokio::time::timeout;
+use tokio::{task::JoinSet, time::timeout};
 
 use super::{
     gateway::{Caller, Gateway, HomeAssistantAuthError, Peer},
@@ -184,6 +184,8 @@ struct Stream<'a> {
     last_frame: Option<Value>,
     period: Instant,
     requests: u8,
+    command: JoinSet<Outcome>,
+    in_flight: Option<(String, Control)>,
 }
 
 impl<'a> Stream<'a> {
@@ -196,6 +198,8 @@ impl<'a> Stream<'a> {
             last_frame: None,
             period: Instant::now(),
             requests: 0,
+            command: JoinSet::new(),
+            in_flight: None,
         }
     }
 
@@ -231,6 +235,11 @@ impl<'a> Stream<'a> {
         loop {
             tokio::select! {
                 event = read::<Request>(socket) => self.receive(socket, event?).await?,
+                result = self.command.join_next(), if !self.command.is_empty() => {
+                    if let (Some(result), Some((id, _))) = (result, self.in_flight.take()) {
+                        send_result(socket, &id, result.map_err(io::Error::other)?).await?;
+                    }
+                },
                 update = settings.changed() => {
                     update.map_err(io::Error::other)?;
                     self.publish(socket, None).await?;
@@ -275,31 +284,50 @@ impl<'a> Stream<'a> {
             }
             Request::Subscribe { id } if valid_id(&id) => self.publish(socket, Some(id)).await,
             Request::Command { id, command } if valid_id(&id) => {
+                let Some(control) =
+                    projection::home_assistant_command(&command.action, &command.parameters)
+                else {
+                    return send_result(socket, &id, Outcome::Invalid).await;
+                };
+                if let Some((running_id, running_control)) = &self.in_flight {
+                    if &id == running_id {
+                        return if &control == running_control {
+                            Ok(())
+                        } else {
+                            Err(rejected())
+                        };
+                    }
+                    return send_result(socket, &id, Outcome::Busy).await;
+                }
                 let deadline = if command.action == "preset.apply" {
                     PRESET_DEADLINE
                 } else {
                     REQUEST_DEADLINE
                 };
-                let result = match projection::home_assistant_command(
-                    &command.action,
-                    &command.parameters,
-                ) {
-                    Some(command) => timeout(
-                        deadline,
-                        self.gateway
-                            .control(self.caller.clone(), None, id.clone(), command),
-                    )
-                    .await
-                    .unwrap_or(Outcome::Unknown),
-                    None => Outcome::Invalid,
-                };
-                send(socket, json!({
-                    "type": "result", "id": id, "status": projection::outcome(result), "operation_id": id,
-                })).await
+                let gateway = self.gateway.clone();
+                let caller = self.caller.clone();
+                self.in_flight = Some((id.clone(), control.clone()));
+                // Keep state and liveness frames flowing while native work finishes.
+                self.command.spawn(async move {
+                    timeout(deadline, gateway.control(caller, None, id, control))
+                        .await
+                        .unwrap_or(Outcome::Unknown)
+                });
+                Ok(())
             }
             _ => Err(rejected()),
         }
     }
+}
+
+async fn send_result(socket: &mut WebSocket, id: &str, outcome: Outcome) -> io::Result<()> {
+    send(
+        socket,
+        json!({
+            "type": "result", "id": id, "status": projection::outcome(outcome), "operation_id": id,
+        }),
+    )
+    .await
 }
 
 async fn read<T: serde::de::DeserializeOwned>(socket: &mut WebSocket) -> io::Result<T> {

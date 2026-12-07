@@ -3,6 +3,7 @@ use std::io;
 use koba_domain::{
     BuildIdentity, Observation,
     controls::{Control, FirmwareCommand, Outcome},
+    presets::{STARTER_POWER_ID, find_button},
 };
 use koba_local_ipc::{
     controls::{Authorization, ControlJob, ControlServer},
@@ -11,7 +12,11 @@ use koba_local_ipc::{
 };
 use tokio::sync::{mpsc, watch};
 
-use crate::{audio, brightness, display, energy_saver, power_schemes, system_actions};
+use crate::{
+    audio, brightness, display, energy_saver,
+    feedback::{Feedback, PresetNotice},
+    power_schemes, system_actions,
+};
 
 pub struct Host {
     server: ControlServer,
@@ -39,12 +44,12 @@ impl Host {
                     identity,
                     machine,
                     preferences,
+                    feedback: None,
                 },
                 jobs,
                 reconcile_microphone,
                 invalidate,
                 metadata,
-                preview: None,
             },
             sender,
             microphone,
@@ -59,8 +64,8 @@ impl Host {
         self.microphone.clone()
     }
 
-    pub fn with_osd_preview(mut self, sender: mpsc::Sender<()>) -> Self {
-        self.actor.preview = Some(sender);
+    pub fn with_feedback(mut self, sender: mpsc::Sender<Feedback>) -> Self {
+        self.actor.controller.feedback = Some(sender);
         self
     }
 
@@ -76,7 +81,6 @@ struct Actor {
     reconcile_microphone: mpsc::Receiver<()>,
     invalidate: mpsc::Sender<()>,
     metadata: mpsc::Sender<()>,
-    preview: Option<mpsc::Sender<()>>,
 }
 
 impl Actor {
@@ -101,9 +105,10 @@ impl Actor {
                 Outcome::Denied
             } else if job.command == Control::PreviewOsd {
                 let accepted = self
-                    .preview
+                    .controller
+                    .feedback
                     .as_ref()
-                    .is_some_and(|sender| sender.try_send(()).is_ok());
+                    .is_some_and(|sender| sender.try_send(Feedback::Preview).is_ok());
                 let _ = job.complete.send(if accepted {
                     Outcome::Accepted
                 } else {
@@ -134,6 +139,7 @@ struct Controller {
     machine: Option<MachineClient>,
     identity: BuildIdentity,
     preferences: watch::Receiver<PreferencePublication>,
+    feedback: Option<mpsc::Sender<Feedback>>,
 }
 
 impl Controller {
@@ -174,15 +180,16 @@ impl Controller {
         button_id: &str,
         job: &ControlJob,
     ) -> Outcome {
-        let plan = {
+        let (plan, notice) = {
             let current = self.preferences.borrow();
-            current
-                .catalog
-                .find_plan(&current.presets, preset_id, button_id)
-        };
-        let plan = match plan {
-            Ok(plan) => plan,
-            Err(outcome) => return outcome,
+            let Some(button) = find_button(&current.presets, preset_id, button_id) else {
+                return Outcome::Invalid;
+            };
+            let Some(plan) = current.catalog.plan(button) else {
+                return Outcome::Unsupported;
+            };
+            let notice = PresetNotice::new(preset_id == STARTER_POWER_ID, button, &plan);
+            (plan, notice)
         };
         for command in plan {
             if job.complete.is_closed() {
@@ -192,6 +199,9 @@ impl Controller {
             if result != Outcome::Confirmed {
                 return result;
             }
+        }
+        if let Some(feedback) = &self.feedback {
+            let _ = feedback.try_send(Feedback::Preset(notice));
         }
         Outcome::Confirmed
     }

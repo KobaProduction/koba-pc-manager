@@ -188,7 +188,7 @@ def _identity(frame: dict[str, Any], reply_type: str, expected_id: str | None) -
 
 
 class LaptopClient:
-    """Own one authenticated subscription and at most one pending command."""
+    """Own one authenticated subscription and serialize commands on its connection."""
 
     def __init__(
         self, session: ClientSession, url: URL, token: str, tls: ssl.SSLContext | Fingerprint
@@ -199,6 +199,7 @@ class LaptopClient:
         self._tls = tls
         self._socket: ClientWebSocketResponse | None = None
         self._pending: tuple[str, asyncio.Future[str]] | None = None
+        self._queued_preset: asyncio.Future[str] | None = None
         self.identity: Identity | None = None
         self.snapshot: Snapshot | None = None
         self.on_change: Callable[[], None] = lambda: None
@@ -293,11 +294,16 @@ class LaptopClient:
         socket = self._socket
         if socket is None or socket.closed or self.snapshot is None:
             raise CommandFailed("unavailable")
-        if self._pending is not None:
+        if self._queued_preset is not None:
             raise CommandFailed("busy")
+        if self._pending is not None:
+            if action != "preset.apply":
+                raise CommandFailed("busy")
+            await self._wait_for_preset_turn(socket)
         request_id = uuid4().hex
         reply: asyncio.Future[str] = asyncio.get_running_loop().create_future()
         self._pending = (request_id, reply)
+        status = "unknown_outcome"
         try:
             async with asyncio.timeout(PRESET_TIMEOUT if action == "preset.apply" else COMMAND_TIMEOUT):
                 await socket.send_json(
@@ -313,8 +319,26 @@ class LaptopClient:
         finally:
             if self._pending is not None and self._pending[1] is reply:
                 self._pending = None
+                queued = self._queued_preset
+                if queued is not None and not queued.done():
+                    queued.set_result(status)
         if status not in ("accepted", "confirmed"):
             raise CommandFailed(status)
+
+    async def _wait_for_preset_turn(self, socket: ClientWebSocketResponse) -> None:
+        queued: asyncio.Future[str] = asyncio.get_running_loop().create_future()
+        self._queued_preset = queued
+        try:
+            async with asyncio.timeout(PRESET_TIMEOUT):
+                previous = await queued
+            if self._socket is not socket or socket.closed or self.snapshot is None:
+                raise CommandFailed("unavailable")
+            if previous in ("unknown_outcome", "timed_out"):
+                raise CommandFailed("unknown_outcome")
+        except TimeoutError:
+            raise CommandFailed("busy") from None
+        finally:
+            self._queued_preset = None
 
     async def disconnect(self) -> None:
         """Clear availability and finish any pending client wait without replay."""

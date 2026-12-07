@@ -110,7 +110,10 @@ and control readback in `data`. Zero and false are available values, and missing
 measurements remain null with `available: false`.
 
 Home Assistant can apply a saved preset only when the laptop supports every action
-and the connection grants each one. The selected preset uses confirmed readback.
+and the connection grants each one. One additional preset selection can wait
+for the current command. It is discarded if the connection changes or the earlier
+outcome is unknown. The subscription continues publishing observed state during an
+action. The selected preset uses confirmed readback.
 The NFC sensor follows the field signal from the existing event-driven tag host.
 The authenticated identity includes the hardware model when the OS reports it.
 

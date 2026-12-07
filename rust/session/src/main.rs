@@ -207,7 +207,7 @@ async fn serve(
     let (mut authority, state, requests) = authority::Authority::new(store);
     let (metrics, projected) = watch::channel(remote::projection::Projection::default());
     let (metadata, invalidations) = mpsc::channel(1);
-    let (preview, osd_preview) = mpsc::channel(1);
+    let (feedback, osd_feedback) = mpsc::channel(8);
     let devices = if options.devices {
         let host = device_state::DeviceHost::bind(
             &profile.session_endpoint,
@@ -232,7 +232,7 @@ async fn serve(
                 metadata.clone(),
                 state.clone(),
             )?
-            .with_osd_preview(preview),
+            .with_feedback(feedback),
         )
     } else {
         None
@@ -335,7 +335,7 @@ async fn serve(
             }
         } => result,
         () = run_vendor(vendor) => Ok(()),
-        () = feedback::follow(osd_devices, osd_preferences, osd_preview) => Ok(()),
+        () = feedback::follow(osd_devices, osd_preferences, osd_feedback) => Ok(()),
         () = update_schedule::run(update_program, update_preferences) => Ok(()),
         () = microphone_shortcut(microphone, microphone_keys, identity) => Ok(()),
         result = run_nfc(tag) => result,

@@ -81,6 +81,7 @@ class WssClientTest(unittest.IsolatedAsyncioTestCase):
 
     async def asyncSetUp(self):
         self.requests = []
+        self.command_arrived = asyncio.Event()
         self.socket = None
         self.result = "confirmed"
         self.redirect = False
@@ -150,6 +151,7 @@ class WssClientTest(unittest.IsolatedAsyncioTestCase):
         async for frame in socket:
             request = frame.json()
             self.requests.append(request)
+            self.command_arrived.set()
             if self.result is not None:
                 await socket.send_json({"type": "result", "id": "unrelated", "status": "denied"})
                 await socket.send_json({"type": "result", "id": request["id"], "status": self.result})
@@ -185,6 +187,74 @@ class WssClientTest(unittest.IsolatedAsyncioTestCase):
             task.cancel()
             with suppress(asyncio.CancelledError):
                 await task
+
+    async def test_rapid_presets_are_serialized_while_observations_flow(self):
+        client = self._client()
+        self.result = None
+        await client.connect("test-device")
+        observed = asyncio.Event()
+        client.on_change = observed.set
+        listener = asyncio.create_task(client.listen())
+        try:
+            async with asyncio.timeout(3), asyncio.TaskGroup() as tasks:
+                minimum = tasks.create_task(client.command("preset.apply", id="starter-power/economy"))
+                await self.command_arrived.wait()
+                self.command_arrived.clear()
+                main = tasks.create_task(client.command("preset.apply", id="starter-power/balanced"))
+                await self.socket.send_json(observed_state(2, 60))
+                await observed.wait()
+                self.assertEqual(len(self.requests), 1)
+                self.assertFalse(main.done())
+                with self.assertRaises(CLIENT.CommandFailed) as overflow:
+                    await client.command("preset.apply", id="starter-power/maximum")
+                self.assertEqual(overflow.exception.status, "busy")
+                await self.socket.send_json({
+                    "type": "result", "id": self.requests[0]["id"], "status": "confirmed",
+                })
+                await minimum
+                await self.command_arrived.wait()
+                self.assertEqual(self.requests[1]["command"], {
+                    "action": "preset.apply", "parameters": {"id": "starter-power/balanced"},
+                })
+                await self.socket.send_json({
+                    "type": "result", "id": self.requests[1]["id"], "status": "confirmed",
+                })
+                await main
+        finally:
+            listener.cancel()
+            with suppress(asyncio.CancelledError):
+                await listener
+
+    async def test_queued_preset_is_discarded_after_an_unknown_result(self):
+        client = self._client()
+        self.result = None
+        await client.connect("test-device")
+        observed = asyncio.Event()
+        client.on_change = observed.set
+        listener = asyncio.create_task(client.listen())
+
+        async def attempt(profile):
+            with self.assertRaises(CLIENT.CommandFailed) as result:
+                await client.command("preset.apply", id=profile)
+            return result.exception.status
+
+        try:
+            async with asyncio.timeout(3), asyncio.TaskGroup() as tasks:
+                minimum = tasks.create_task(attempt("starter-power/economy"))
+                await self.command_arrived.wait()
+                main = tasks.create_task(attempt("starter-power/balanced"))
+                await self.socket.send_json(observed_state(2, 60))
+                await observed.wait()
+                await self.socket.send_json({
+                    "type": "result", "id": self.requests[0]["id"], "status": "unknown_outcome",
+                })
+                self.assertEqual(await minimum, "unknown_outcome")
+                self.assertEqual(await main, "unknown_outcome")
+                self.assertEqual(len(self.requests), 1)
+        finally:
+            listener.cancel()
+            with suppress(asyncio.CancelledError):
+                await listener
 
     async def test_authentication_and_device_identity_are_required(self):
         rejected = self._client(token="b" * 43)

@@ -57,7 +57,9 @@ The initialization marker prevents recreation after deliberate deletion. Reset
 restores the new default from the cached catalog. The standalone refresh and
 performance controls can be enabled separately in Tray settings.
 Factory captions retain typed default-title identities and use the application language in
-Manager and tray, including live language changes. English is the source fallback.
+Manager, tray and Windows OSD, including live language changes. English is the source fallback.
+Windows shows the preset caption after its complete sequence is confirmed, regardless
+of whether Manager, tray or Home Assistant initiated the action.
 Renaming a preset or changing a button caption clears its default identity; user text
 is never translated. Saving unchanged actions preserves the identity of an unchanged
 caption. Custom presets have no default identity, even if their text matches a factory name.

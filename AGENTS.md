@@ -142,11 +142,12 @@ This instruction overrides the delegated Reviewer requirement while it remains a
 - Use the locally authenticated GitHub account for publication. A separate reviewer
   owns PR review and merge.
   Do not self-approve or self-merge. Never bypass provider branch restrictions.
-- **Publication authorization:** local builds, tests, documentation and previews do
-  not authorize Git mutations. The owner authorized the current checkpoint commit,
-  local-Git push and CI publication after documentation and final verification.
-  Future publication still requires explicit owner authorization; preserve branch
-  restrictions and the independent research branch.
+- **Publication authorization:** owner-requested Home Assistant fixes include final
+  verification, local Windows installation, CI publication through local Git, and
+  updating the existing integration through HACS. Apply the required Home Assistant
+  restart and verify that the laptop reconnects with its saved pairing. Follow any
+  preview-only instruction. Other publications require explicit owner authorization.
+  Preserve branch restrictions and the independent research branch.
 - Verify UI using bounded application-owned smoke tests/screenshots; do not interact with
   unrelated windows or treat offscreen results as native hardware acceptance.
   The owner prohibits interactive desktop capture/input: use isolated diagnostic

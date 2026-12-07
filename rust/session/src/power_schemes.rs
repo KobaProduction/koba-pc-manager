@@ -45,12 +45,16 @@ pub fn select(requested: &str) -> Outcome {
     else {
         return Outcome::Invalid;
     };
+    let is_active = || active().is_ok_and(|observed| guid_text(&observed) == guid_text(choice));
+    if is_active() {
+        return Outcome::Confirmed;
+    }
     // The chosen GUID comes from the current native scheme catalog.
     let result = unsafe { PowerSetActiveScheme(ptr::null_mut(), choice) };
     if result != ERROR_SUCCESS {
         return map_error(result);
     }
-    if active().is_ok_and(|observed| guid_text(&observed) == guid_text(choice)) {
+    if is_active() {
         Outcome::Confirmed
     } else {
         Outcome::Unconfirmed
